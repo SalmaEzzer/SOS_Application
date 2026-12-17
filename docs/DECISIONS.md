@@ -16,6 +16,17 @@ Les éléments marqués **validés** sont des exigences de la responsable du pro
 | Urgence | Contacts d'urgence issus exclusivement de sources officielles vérifiées; aucun numéro n'est inclus dans les migrations. |
 | Administration | Dashboard web séparé de l'application mobile et du backend commun; dossier `admin/` reste réservé. |
 | PostgreSQL | PostgreSQL via Docker Compose et Flyway. V1 est conservée; Hibernate est en `ddl-auto=validate`. |
+| API v1 | Le contrat cible est défini sous `/api/v1`; seules les routes listées comme « implémentées » dans `API.md` sont réputées disponibles. À cette phase, seule health est implémentée. |
+| Pagination API | `page` indexé depuis zéro, défaut 0; `size` défaut 20, borné à 50; enveloppe `content` + métadonnées stables; tri explicitement autorisé par route. |
+| Locale API | `Accept-Language`/`locale` accepte `fr-MA` et `ar-MA`; fallback de lecture français. Le choix du fallback est retenu pour le contrat, la complétude bilingue à la publication reste à décider. |
+| API publique | Routes publiques uniquement pour lecture des contenus publiés; détail non public renvoyé comme 404. Favoris et contributions exigent un compte; la propriété est contrôlée côté service. |
+| DTO | Contrats HTTP et modèles Java DTO séparés des entités JPA; types communs de pagination/locale sous `common`. Aucun hash de mot de passe dans une réponse. |
+| Contacts d'urgence publics | La sortie publique exige état publié, modération approuvée, vérification `VERIFIED`, échéance future et source officielle active; ces conditions sont contrôlées à chaque requête, pas uniquement au moment de la publication. |
+| Access Token | JWT d'accès valable 15 minutes. |
+| Refresh Token | Opaque, aléatoire, valable 7 jours; le serveur stocke son hash uniquement et le fait tourner à chaque renouvellement. La réutilisation d'un jeton révoqué déclenche la révocation de la famille/session. |
+| Révocation des sessions | Déconnexion, anonymisation et changement/réinitialisation sensible du mot de passe révoquent les sessions correspondantes. Les V1–V7 n'ont pas les tables nécessaires; elles seront ajoutées en migration de phase 6. |
+| Reset mot de passe | Jeton temporaire à usage unique; hash uniquement en base; réponse générique anti-énumération. Sans fournisseur d'email, pas de faux succès ni d'affirmation d'envoi. |
+| Gratuité ressources | Valeurs futures `FREE`, `PAID`, `PARTIALLY_FREE`, `UNKNOWN`; `UNKNOWN` = non renseignée/non confirmée. Filtre à correspondance exacte, `UNKNOWN` jamais assimilé à `FREE`. Migration additive future du module `resource`; aucune migration actuelle ne change. |
 
 ## Choix de conception appliqués
 
@@ -37,9 +48,13 @@ Les éléments marqués **validés** sont des exigences de la responsable du pro
 - Validation de la complétude bilingue à la publication, comportement en cas de traduction manquante et règles de fallback côté API.
 - Liste des champs modifiables dans une proposition, pièces jointes éventuelles et règles de retrait.
 - Durées de conservation, politique de sauvegarde et procédure de purge conforme aux exigences applicables.
-- Flux de connexion, hachage/rotation et récupération du mot de passe, émission/renouvellement/révocation JWT et stockage sécurisé côté Android.
-- Contrats DTO, filtres, pagination, tri, règles de recherche et disponibilité/ouverture calculée.
+- Politique de mot de passe (longueur 12–128 proposée), limitation de débit et stockage sécurisé Android. Durées et règles refresh/reset sont désormais validées; leur support DB est à ajouter en phase 6.
+- Matrice de transitions proposée dans `API.md` à approuver avant le code métier; désignation des modérateurs, attribution du rôle ADMIN et anonymisation d'un compte ADMIN.
+- Schéma versionné détaillé de `proposedData`, limites et champs requis avant publication.
+- Migration future pour `fee_status` et choix de son moment dans la phase ressources; filtre exact `feeStatus` décidé.
+- Choix technique et précision du calcul proximité (PostgreSQL sphérique ou PostGIS), recherche, tri et disponibilité/ouverture calculée.
+- Politique d'exposition/audit de l'email aux administrateurs.
 - Source cartographique et précision de localisation; les coordonnées restent facultatives dans le schéma.
-- Technologie, utilisateurs, pages, audit de modération et intégration du dashboard dans `admin/`.
+- Technologie, utilisateurs, pages et audit de modération du dashboard dans `admin/`.
 
 Ne pas coder ces règles au choix d'une seule personne : obtenir une décision de la responsable et consigner les évolutions importantes avant leur implémentation.

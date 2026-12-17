@@ -1,0 +1,763 @@
+openapi: 3.1.0
+info:
+  title: SOS API
+  version: 1.0.0
+  description: Contrat cible. Seul GET /api/v1/health est actuellement implémenté; les autres opérations sont définies, non disponibles. Exemples de données synthétiques, sans numéro d'urgence.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [Health]
+      summary: Vérifier la disponibilité
+      security: []
+      responses:
+        '200': {description: UP, content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /auth/register:
+    post:
+      operationId: register
+      tags: [Auth]
+      summary: Créer un compte
+      description: Public; email unique sans casse. Access JWT 15 min; refresh opaque 7 jours, hash seul persistant et rotation; tables prévues en phase 6.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Register'}
+      responses:
+        '201': {$ref: '#/components/responses/AuthSession'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /auth/login:
+    post:
+      operationId: login
+      tags: [Auth]
+      summary: Ouvrir une session
+      description: Public; message générique en cas d'identifiants invalides; refuse les comptes dont le statut n'est pas ACTIVE.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Login'}
+      responses: {'200': {$ref: '#/components/responses/AuthSession'}, '401': {$ref: '#/components/responses/Unauthorized'}, '429': {$ref: '#/components/responses/RateLimited'}}
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      tags: [Auth]
+      summary: Renouveler la session
+      description: >-
+        Refresh opaque aléatoire valide 7 jours, hash seul stocké. Chaque rotation consomme
+        l'ancien token; sa réutilisation révoque sa famille/session. Le JWT d'accès dure 15 minutes.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Refresh'}
+      responses: {'200': {$ref: '#/components/responses/AuthSession'}, '401': {$ref: '#/components/responses/Unauthorized'}, '410': {$ref: '#/components/responses/Gone'}}
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      summary: Révoquer le refresh token courant
+      description: >-
+        Le refresh token révoque la session et ses refresh tokens. Un access token déjà émis reste
+        valide au plus 15 minutes sauf contrôle de sid/denylist.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Refresh'}
+      responses: {'204': {description: Révoqué}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /auth/password-reset-requests:
+    post:
+      operationId: requestPasswordReset
+      tags: [Auth]
+      summary: Demander une réinitialisation sans révéler si le compte existe
+      description: Le token temporaire est à usage unique et stocké sous forme de hash; sans fournisseur email configuré, renvoie 503 et ne prétend pas avoir envoyé un message.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/PasswordResetRequest'}
+      responses: {'202': {$ref: '#/components/responses/PasswordResetAccepted'}, '429': {$ref: '#/components/responses/RateLimited'}, '503': {$ref: '#/components/responses/ServiceUnavailable'}}
+  /auth/password-resets:
+    post:
+      operationId: confirmPasswordReset
+      tags: [Auth]
+      summary: Confirmer la réinitialisation avec un jeton à usage unique
+      description: Le jeton est vérifié par son hash et sa date d'expiration; succès révoque toutes les sessions du compte.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/PasswordResetConfirm'}
+      responses: {'204': {description: Mot de passe modifié}, '400': {$ref: '#/components/responses/BadRequest'}, '410': {$ref: '#/components/responses/Gone'}}
+  /users/me:
+    get:
+      operationId: getMyProfile
+      tags: [Users]
+      summary: Lire son profil
+      x-required-roles: [USER, ADMIN]
+      responses: {'200': {description: Profil sans hash, content: {application/json: {schema: {$ref: '#/components/schemas/UserProfile'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    patch:
+      operationId: updateMyProfile
+      tags: [Users]
+      summary: Modifier son profil
+      x-required-roles: [USER, ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/ProfileUpdate'}
+      responses: {'200': {description: Profil modifié, content: {application/json: {schema: {$ref: '#/components/schemas/UserProfile'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+    delete:
+      operationId: anonymizeMyAccount
+      tags: [Users]
+      summary: Anonymiser le compte et conserver ses historiques
+      description: Révoque toutes les sessions; l'état ANONYMIZED est contrôlé pour bloquer l'accès et les renewals.
+      x-required-roles: [USER, ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/Anonymize'}
+      responses: {'200': {description: Compte anonymisé, content: {application/json: {schema: {$ref: '#/components/schemas/AnonymizedAccount'}}}}, '409': {$ref: '#/components/responses/Conflict'}}
+  /users/me/password:
+    put:
+      operationId: changeMyPassword
+      tags: [Users]
+      summary: Changer le mot de passe
+      description: Après succès, révoque toutes les sessions et nécessite une nouvelle authentification.
+      x-required-roles: [USER, ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/ChangePassword'}
+      responses: {'204': {description: Mot de passe changé}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /resources:
+    get:
+      operationId: listResources
+      tags: [Resources]
+      summary: Rechercher des ressources publiques
+      description: Seulement PUBLISHED et APPROVED; contacts non publics ou expirés exclus.
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/Locale'}
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {name: categoryId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: cityId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: regionId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: openNow, in: query, schema: {type: boolean}}
+        - {name: feeStatus, in: query, description: Filtre exact; UNKNOWN n'est pas gratuit. Nécessite une migration du module ressources., schema: {$ref: '#/components/schemas/FeeStatus'}}
+        - {name: verified, in: query, schema: {type: boolean}}
+        - {name: nearLatitude, in: query, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: nearLongitude, in: query, schema: {type: number, minimum: -180, maximum: 180}}
+        - {name: radiusKm, in: query, schema: {type: number, minimum: 0.1, maximum: 100}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {name: sort, in: query, description: 'name|distanceKm|updatedAt suivi de asc|desc', schema: {type: string, default: 'name,asc'}}
+      responses: {'200': {$ref: '#/components/responses/ResourcePage'}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /resources/{resourceId}:
+    get:
+      operationId: getResource
+      tags: [Resources]
+      summary: Lire le détail public
+      security: []
+      parameters: [{$ref: '#/components/parameters/ResourceId'}, {$ref: '#/components/parameters/Locale'}]
+      responses: {'200': {description: Ressource visible, content: {application/json: {schema: {$ref: '#/components/schemas/ResourceDetail'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /categories:
+    get:
+      operationId: listCategories
+      tags: [Categories]
+      summary: Lister les catégories actives
+      security: []
+      parameters: [{$ref: '#/components/parameters/Locale'}, {name: parentId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/CategoryPage'}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /categories/{categoryId}:
+    get:
+      operationId: getCategory
+      tags: [Categories]
+      summary: Lire une catégorie active
+      security: []
+      parameters: [{$ref: '#/components/parameters/CategoryId'}, {$ref: '#/components/parameters/Locale'}]
+      responses: {'200': {description: Catégorie traduite, content: {application/json: {schema: {$ref: '#/components/schemas/CategoryView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /locations/regions:
+    get:
+      operationId: listRegions
+      tags: [Locations]
+      summary: Lister les régions actives
+      security: []
+      parameters: [{$ref: '#/components/parameters/Locale'}]
+      responses:
+        '200':
+          description: Régions
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/RegionView'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /locations/regions/{regionId}/cities:
+    get:
+      operationId: listCitiesForRegion
+      tags: [Locations]
+      summary: Lister les villes actives d'une région
+      security: []
+      parameters: [{$ref: '#/components/parameters/RegionId'}, {$ref: '#/components/parameters/Locale'}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/CityPage'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /locations/cities/{cityId}:
+    get:
+      operationId: getCity
+      tags: [Locations]
+      summary: Lire une ville active
+      security: []
+      parameters: [{$ref: '#/components/parameters/CityId'}, {$ref: '#/components/parameters/Locale'}]
+      responses: {'200': {description: Ville et région, content: {application/json: {schema: {$ref: '#/components/schemas/CityView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /locations/nearby:
+    get:
+      operationId: findNearbyResources
+      tags: [Locations]
+      summary: Chercher des ressources par coordonnées et rayon
+      security: []
+      parameters:
+        - {name: latitude, in: query, required: true, schema: {type: number, minimum: -90, maximum: 90}}
+        - {name: longitude, in: query, required: true, schema: {type: number, minimum: -180, maximum: 180}}
+        - {name: radiusKm, in: query, required: true, schema: {type: number, minimum: 0.1, maximum: 100}}
+        - {name: categoryId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {$ref: '#/components/parameters/Sort'}
+      responses: {'200': {$ref: '#/components/responses/ResourcePage'}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /emergency/services:
+    get:
+      operationId: listEmergencyServices
+      tags: [Emergency]
+      summary: Lister les types de services actifs sans numéros
+      security: []
+      parameters: [{$ref: '#/components/parameters/Locale'}]
+      responses:
+        '200':
+          description: Services
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/EmergencyServiceView'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /emergency/contacts:
+    get:
+      operationId: listEmergencyContacts
+      tags: [Emergency]
+      summary: Lister uniquement les contacts d'urgence publiés et valides
+      description: Exige PUBLISHED, APPROVED, VERIFIED, validUntil futur et source officielle active.
+      security: []
+      parameters:
+        - {name: regionId, in: query, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: cityId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {name: serviceId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}
+        - {$ref: '#/components/parameters/Locale'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {$ref: '#/components/parameters/Sort'}
+      responses: {'200': {$ref: '#/components/responses/EmergencyPage'}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /emergency/contacts/{contactId}:
+    get:
+      operationId: getEmergencyContact
+      tags: [Emergency]
+      summary: Lire un contact actuellement publiable
+      security: []
+      parameters: [{$ref: '#/components/parameters/ContactId'}, {$ref: '#/components/parameters/Locale'}]
+      responses: {'200': {description: Contact vérifié, content: {application/json: {schema: {$ref: '#/components/schemas/EmergencyContactView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /favorites:
+    get:
+      operationId: listFavorites
+      tags: [Favorites]
+      summary: Lister les favoris du propriétaire
+      x-required-roles: [USER, ADMIN]
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/ResourcePage'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /favorites/{resourceId}:
+    put:
+      operationId: addFavorite
+      tags: [Favorites]
+      summary: Ajouter un favori (idempotent)
+      x-required-roles: [USER, ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}]
+      responses: {'201': {description: Ajouté, content: {application/json: {schema: {$ref: '#/components/schemas/FavoriteReceipt'}}}}, '200': {description: Déjà présent}, '404': {$ref: '#/components/responses/NotFound'}}
+    delete:
+      operationId: removeFavorite
+      tags: [Favorites]
+      summary: Supprimer son favori
+      x-required-roles: [USER, ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}]
+      responses: {'204': {description: Absent ou retiré}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /proposals:
+    get:
+      operationId: listProposals
+      tags: [Proposals]
+      summary: Lister ses propositions; ADMIN peut lister la file
+      x-required-roles: [USER, ADMIN]
+      parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ProposalStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/ProposalPage'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      operationId: submitProposal
+      tags: [Proposals]
+      summary: Soumettre une proposition non publiée
+      x-required-roles: [USER, ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/ProposalCreate'}
+      responses: {'201': {description: Reçue, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalReceipt'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /proposals/{proposalId}:
+    get:
+      operationId: getProposal
+      tags: [Proposals]
+      summary: Lire sa proposition ou en tant qu'ADMIN
+      x-required-roles: [USER, ADMIN]
+      parameters: [{$ref: '#/components/parameters/ProposalId'}]
+      responses: {'200': {description: Proposition, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+    delete:
+      operationId: withdrawProposal
+      tags: [Proposals]
+      summary: Retirer une proposition encore ouverte
+      x-required-roles: [USER, ADMIN]
+      parameters: [{$ref: '#/components/parameters/ProposalId'}]
+      responses: {'204': {description: Statut WITHDRAWN historisé}, '409': {$ref: '#/components/responses/Conflict'}}
+  /reports:
+    get:
+      operationId: listReports
+      tags: [Reports]
+      summary: Lister ses signalements; ADMIN peut lister la file
+      x-required-roles: [USER, ADMIN]
+      parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ReportStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/ReportPage'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      operationId: submitReport
+      tags: [Reports]
+      summary: Signaler exactement une ressource ou un contact d'urgence
+      x-required-roles: [USER, ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/ReportCreate'}
+      responses: {'201': {description: Signalement reçu sans effet automatique sur la cible, content: {application/json: {schema: {$ref: '#/components/schemas/ReportReceipt'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /reports/{reportId}:
+    get:
+      operationId: getReport
+      tags: [Reports]
+      summary: Lire son signalement ou en tant qu'ADMIN
+      x-required-roles: [USER, ADMIN]
+      parameters: [{$ref: '#/components/parameters/ReportId'}]
+      responses: {'200': {description: Signalement, content: {application/json: {schema: {$ref: '#/components/schemas/ReportView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags: [Admin]
+      summary: Lire des indicateurs agrégés
+      x-required-roles: [ADMIN]
+      responses: {'200': {description: Agrégats, content: {application/json: {schema: {$ref: '#/components/schemas/AdminStats'}}}}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /admin/resources:
+    get:
+      operationId: adminListResources
+      tags: [Admin]
+      summary: Lister ressources de tous statuts
+      x-required-roles: [ADMIN]
+      parameters: [{name: publicationStatus, in: query, schema: {$ref: '#/components/schemas/PublicationStatus'}}, {name: cityId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}, {name: categoryId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminResourcePage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      operationId: adminCreateResource
+      tags: [Admin]
+      summary: Créer un brouillon
+      x-required-roles: [ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/AdminResourceWrite'}
+      responses: {'201': {description: DRAFT/PENDING/UNVERIFIED, content: {application/json: {schema: {$ref: '#/components/schemas/AdminResource'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /admin/resources/{resourceId}:
+    get:
+      operationId: adminGetResource
+      tags: [Admin]
+      summary: Lire ressource de tout statut
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}]
+      responses: {'200': {description: Ressource admin, content: {application/json: {schema: {$ref: '#/components/schemas/AdminResource'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+    patch:
+      operationId: adminUpdateResource
+      tags: [Admin]
+      summary: Modifier une ressource et versionner les changements publiés
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}]
+      requestBody: {$ref: '#/components/requestBodies/AdminResourceWrite'}
+      responses: {'200': {description: Modifiée}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/resources/{resourceId}/status:
+    put:
+      operationId: adminChangeResourceStatus
+      tags: [Admin]
+      summary: Changer publication, modération et vérification
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}]
+      requestBody: {$ref: '#/components/requestBodies/StatusChange'}
+      responses: {'200': {description: Changé et historisé}, '400': {$ref: '#/components/responses/BadRequest'}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/resources/{resourceId}/verifications:
+    post:
+      operationId: adminVerifyResource
+      tags: [Admin]
+      summary: Ajouter un événement de vérification de ressource
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}]
+      requestBody: {$ref: '#/components/requestBodies/ResourceVerification'}
+      responses: {'201': {description: Vérification ajoutée à l'historique append-only}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /admin/resources/{resourceId}/contacts/{contactId}/verifications:
+    post:
+      operationId: adminVerifyResourceContact
+      tags: [Admin]
+      summary: Ajouter un contrôle d'un contact de ressource
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ResourceId'}, {name: contactId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}]
+      requestBody: {$ref: '#/components/requestBodies/ResourceContactVerification'}
+      responses: {'201': {description: Vérification ajoutée à l'historique append-only}, '400': {$ref: '#/components/responses/BadRequest'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/categories:
+    get:
+      operationId: adminListCategories
+      tags: [Admin]
+      summary: Lister catégories actives/inactives
+      x-required-roles: [ADMIN]
+      parameters: [{name: active, in: query, schema: {type: boolean}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminCategoryPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      operationId: adminCreateCategory
+      tags: [Admin]
+      summary: Créer catégorie traduite
+      x-required-roles: [ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/AdminCategoryWrite'}
+      responses: {'201': {description: Créée, content: {application/json: {schema: {$ref: '#/components/schemas/AdminCategory'}}}}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/categories/{categoryId}:
+    patch:
+      operationId: adminUpdateCategory
+      tags: [Admin]
+      summary: Modifier ou désactiver catégorie
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/CategoryId'}]
+      requestBody: {$ref: '#/components/requestBodies/AdminCategoryWrite'}
+      responses: {'200': {description: Modifiée}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/locations/regions:
+    get:
+      operationId: adminListRegions
+      tags: [Admin]
+      summary: Lister toutes les régions
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminRegionPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      operationId: adminCreateRegion
+      tags: [Admin]
+      summary: Créer une région sourcée
+      x-required-roles: [ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/AdminRegionWrite'}
+      responses: {'201': {description: Créée, content: {application/json: {schema: {$ref: '#/components/schemas/AdminRegion'}}}}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/locations/regions/{regionId}:
+    patch:
+      operationId: adminUpdateRegion
+      tags: [Admin]
+      summary: Modifier ou désactiver région
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/RegionId'}]
+      requestBody: {$ref: '#/components/requestBodies/AdminRegionWrite'}
+      responses: {'200': {description: Modifiée}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/locations/cities:
+    get:
+      operationId: adminListCities
+      tags: [Admin]
+      summary: Lister toutes les villes
+      x-required-roles: [ADMIN]
+      parameters: [{name: regionId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}, {name: active, in: query, schema: {type: boolean}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminCityPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      operationId: adminCreateCity
+      tags: [Admin]
+      summary: Créer une ville sourcée
+      x-required-roles: [ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/AdminCityWrite'}
+      responses: {'201': {description: Créée, content: {application/json: {schema: {$ref: '#/components/schemas/AdminCity'}}}}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/locations/cities/{cityId}:
+    patch:
+      operationId: adminUpdateCity
+      tags: [Admin]
+      summary: Modifier ou désactiver une ville
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/CityId'}]
+      requestBody: {$ref: '#/components/requestBodies/AdminCityWrite'}
+      responses: {'200': {description: Modifiée}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [Admin]
+      summary: Lister/rechercher les comptes sans jamais renvoyer de hash
+      x-required-roles: [ADMIN]
+      parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/UserStatus'}}, {name: q, in: query, schema: {type: string, maxLength: 120}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminUserPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /admin/users/{userId}:
+    get:
+      operationId: adminGetUser
+      tags: [Admin]
+      summary: Lire un compte sans secrets
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/UserId'}]
+      responses: {'200': {description: Compte, content: {application/json: {schema: {$ref: '#/components/schemas/AdminUser'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/users/{userId}/status:
+    put:
+      operationId: adminChangeUserStatus
+      tags: [Admin]
+      summary: Suspendre ou réactiver un compte
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/UserId'}]
+      requestBody: {$ref: '#/components/requestBodies/UserStatusChange'}
+      responses: {'200': {description: Modifié et audité}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/emergency/contacts:
+    get:
+      operationId: adminListEmergencyContacts
+      tags: [Admin]
+      summary: Lister les contacts à vérifier/modérer
+      x-required-roles: [ADMIN]
+      parameters: [{name: regionId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}, {name: serviceId, in: query, schema: {$ref: '#/components/schemas/Uuid'}}, {name: publicationStatus, in: query, schema: {$ref: '#/components/schemas/PublicationStatus'}}, {name: moderationStatus, in: query, schema: {$ref: '#/components/schemas/ModerationStatus'}}, {name: verificationStatus, in: query, schema: {$ref: '#/components/schemas/VerificationStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminEmergencyPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      operationId: adminCreateEmergencyContact
+      tags: [Admin]
+      summary: Ajouter un contact non publié avec source officielle
+      description: Aucune donnée de démonstration ni numéro d'urgence n'est préchargé.
+      x-required-roles: [ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/EmergencyContactWrite'}
+      responses: {'201': {description: Non publié, content: {application/json: {schema: {$ref: '#/components/schemas/AdminEmergencyContact'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /admin/emergency/contacts/{contactId}:
+    patch:
+      operationId: adminUpdateEmergencyContact
+      tags: [Admin]
+      summary: Modifier le contact; un changement de numéro invalide sa vérification
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ContactId'}]
+      requestBody: {$ref: '#/components/requestBodies/EmergencyContactWrite'}
+      responses: {'200': {description: Modifié}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/emergency/contacts/{contactId}/verifications:
+    post:
+      operationId: adminVerifyEmergencyContact
+      tags: [Admin]
+      summary: Ajouter un événement de vérification lié à une source officielle active
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ContactId'}]
+      requestBody: {$ref: '#/components/requestBodies/EmergencyVerification'}
+      responses: {'201': {description: Historique créé}, '400': {$ref: '#/components/responses/BadRequest'}}
+  /admin/emergency/contacts/{contactId}/status:
+    put:
+      operationId: adminChangeEmergencyContactStatus
+      tags: [Admin]
+      summary: Changer publication/modération/vérification du contact
+      description: Publier uniquement si approuvé, vérifié, non expiré et source active.
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ContactId'}]
+      requestBody: {$ref: '#/components/requestBodies/EmergencyStatusChange'}
+      responses: {'200': {description: Changé et historisé}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/emergency/sources:
+    get:
+      operationId: adminListOfficialEmergencySources
+      tags: [Admin]
+      summary: Lister les sources officielles
+      x-required-roles: [ADMIN]
+      parameters: [{name: active, in: query, schema: {type: boolean}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/AdminSourcePage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      operationId: adminCreateOfficialEmergencySource
+      tags: [Admin]
+      summary: Enregistrer une source officielle
+      description: Enregistrer une source ne marque pas un numéro comme vérifié.
+      x-required-roles: [ADMIN]
+      requestBody: {$ref: '#/components/requestBodies/OfficialSourceWrite'}
+      responses: {'201': {description: Source enregistrée, content: {application/json: {schema: {$ref: '#/components/schemas/OfficialEmergencySource'}}}}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/emergency/sources/{sourceId}:
+    patch:
+      operationId: adminUpdateOfficialEmergencySource
+      tags: [Admin]
+      summary: Modifier ou désactiver une source officielle
+      x-required-roles: [ADMIN]
+      parameters: [{name: sourceId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}]
+      requestBody: {$ref: '#/components/requestBodies/OfficialSourceWrite'}
+      responses: {'200': {description: Source modifiée}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/proposals:
+    get:
+      operationId: adminListProposals
+      tags: [Admin]
+      summary: Lister la file de modération
+      x-required-roles: [ADMIN]
+      parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ProposalStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/ProposalPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /admin/proposals/{proposalId}/review:
+    post:
+      operationId: reviewProposal
+      tags: [Admin]
+      summary: Décider d'une proposition avec contrôle de version
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ProposalId'}]
+      requestBody: {$ref: '#/components/requestBodies/ProposalReview'}
+      responses: {'200': {description: Décision historisée}, '400': {$ref: '#/components/responses/BadRequest'}, '409': {$ref: '#/components/responses/Conflict'}}
+  /admin/reports:
+    get:
+      operationId: adminListReports
+      tags: [Admin]
+      summary: Lister la file des signalements
+      x-required-roles: [ADMIN]
+      parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ReportStatus'}}, {name: reportType, in: query, schema: {$ref: '#/components/schemas/ReportType'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
+      responses: {'200': {$ref: '#/components/responses/ReportPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /admin/reports/{reportId}/review:
+    post:
+      operationId: reviewReport
+      tags: [Admin]
+      summary: Actualiser le traitement d'un signalement sans modifier la cible
+      x-required-roles: [ADMIN]
+      parameters: [{$ref: '#/components/parameters/ReportId'}]
+      requestBody: {$ref: '#/components/requestBodies/ReportReview'}
+      responses: {'200': {description: Traitement historisé}, '400': {$ref: '#/components/responses/BadRequest'}, '409': {$ref: '#/components/responses/Conflict'}}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Locale: {name: locale, in: query, description: fr-MA ou ar-MA; défaut Accept-Language puis fr-MA, schema: {type: string, enum: [fr-MA, ar-MA]}}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+    Size: {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+    Sort: {name: sort, in: query, description: 'field,direction; champs autorisés et tri par défaut définis dans docs/API.md pour chaque route', schema: {type: string, pattern: '^[A-Za-z]+,(asc|desc)$'}}
+    ResourceId: {name: resourceId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    CategoryId: {name: categoryId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    RegionId: {name: regionId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    CityId: {name: cityId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    ContactId: {name: contactId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    ProposalId: {name: proposalId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    ReportId: {name: reportId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+    UserId: {name: userId, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+  requestBodies:
+    Register:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RegisterRequest'}
+          example: {email: developpeur@example.invalid, password: EXEMPLE-DE-MOT-DE-PASSE-NE-PAS-UTILISER, displayName: Compte synthétique de démonstration, preferredLocale: fr-MA}
+    Login: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LoginRequest'}}}}
+    Refresh: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshRequest'}}}}
+    PasswordResetRequest: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PasswordResetRequest'}}}}
+    PasswordResetConfirm: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PasswordResetConfirmRequest'}}}}
+    ProfileUpdate: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ProfileUpdateRequest'}}}}
+    ChangePassword: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ChangePasswordRequest'}}}}
+    Anonymize: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AnonymizeRequest'}}}}
+    ProposalCreate:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProposalCreateRequest'}
+          example:
+            operation: CREATE
+            schemaVersion: 1
+            proposedData:
+              demoOnly: true
+              notice: 'DONNÉE SYNTHÉTIQUE — NON RÉELLE, À NE PAS PUBLIER'
+              translations: [{locale: fr-MA, name: Ressource de démonstration (non réelle)}]
+    ReportCreate: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReportCreateRequest'}}}}
+    AdminResourceWrite: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AdminResourceWriteRequest'}}}}
+    StatusChange: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/StatusChangeRequest'}}}}
+    AdminCategoryWrite: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AdminCategoryWriteRequest'}}}}
+    AdminRegionWrite: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AdminRegionWriteRequest'}}}}
+    AdminCityWrite: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AdminCityWriteRequest'}}}}
+    UserStatusChange: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/UserStatusChangeRequest'}}}}
+    EmergencyContactWrite: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EmergencyContactWriteRequest'}}}}
+    ResourceVerification: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ResourceVerificationRequest'}}}}
+    ResourceContactVerification: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ResourceContactVerificationRequest'}}}}
+    OfficialSourceWrite: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/OfficialEmergencySourceWriteRequest'}}}}
+    EmergencyVerification: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EmergencyVerificationRequest'}}}}
+    EmergencyStatusChange: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/EmergencyStatusChangeRequest'}}}}
+    ProposalReview: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalReviewRequest'}}}}
+    ReportReview: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReportReviewRequest'}}}}
+  responses:
+    AuthSession: {description: Session sans hash de mot de passe, content: {application/json: {schema: {$ref: '#/components/schemas/AuthSession'}}}}
+    BadRequest:
+      description: Entrée invalide
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ApiError'}
+          example: {timestamp: '2026-12-17T12:00:00Z', status: 400, error: Bad Request, message: Une ou plusieurs valeurs sont invalides., path: /api/v1/resources, fieldErrors: {page: doit être supérieur ou égal à 0}}
+    Unauthorized: {description: Authentification absente ou invalide, content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    Forbidden: {description: Rôle insuffisant, content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    NotFound: {description: Absent ou non visible, content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    Conflict: {description: 'Conflit de version, unicité ou statut', content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    Gone: {description: Jeton expiré ou consommé, content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    RateLimited: {description: Trop de demandes, content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    ServiceUnavailable: {description: 'Canal email non configuré; aucune émission simulée, réponse générique indépendante de l’existence du compte', content: {application/json: {schema: {$ref: '#/components/schemas/ApiError'}}}}
+    PasswordResetAccepted: {description: Réponse générique identique que le compte existe ou non; un email n'est envoyé que si un fournisseur est configuré, content: {application/json: {schema: {$ref: '#/components/schemas/PasswordResetAccepted'}}}}
+    ResourcePage:
+      description: Page; un content vide est une réponse valide.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ResourcePage'}
+          example: {content: [], page: {page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false}}
+    CategoryPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/CategoryPage'}}}}
+    CityPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/CityPage'}}}}
+    EmergencyPage:
+      description: Page filtrée; aucune donnée n'est injectée en exemple.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/EmergencyPage'}
+          example: {content: [], page: {page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false}}
+    ProposalPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalPage'}}}}
+    ReportPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/ReportPage'}}}}
+    AdminResourcePage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminResourcePage'}}}}
+    AdminCategoryPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminCategoryPage'}}}}
+    AdminRegionPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminRegionPage'}}}}
+    AdminCityPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminCityPage'}}}}
+    AdminUserPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminUserPage'}}}}
+    AdminEmergencyPage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminEmergencyPage'}}}}
+    AdminSourcePage: {description: Page, content: {application/json: {schema: {$ref: '#/components/schemas/AdminSourcePage'}}}}
+  schemas:
+    Uuid: {type: string, format: uuid}
+    Health: {type: object, required: [status, service], properties: {status: {const: UP}, service: {const: sos-backend}}}
+    Locale: {type: string, enum: [fr-MA, ar-MA]}
+    ApiError: {type: object, required: [timestamp, status, error, message, path, fieldErrors], properties: {timestamp: {type: string, format: date-time}, status: {type: integer}, error: {type: string}, message: {type: string}, path: {type: string}, fieldErrors: {type: object, additionalProperties: {type: string}}}}
+    PageMeta: {type: object, required: [page, size, totalElements, totalPages, hasNext], properties: {page: {type: integer, minimum: 0}, size: {type: integer, minimum: 1, maximum: 50}, totalElements: {type: integer, format: int64}, totalPages: {type: integer}, hasNext: {type: boolean}}}
+    RegisterRequest: {type: object, required: [email, password], properties: {email: {type: string, format: email, maxLength: 320}, password: {type: string, format: password, minLength: 12, maxLength: 128, writeOnly: true}, displayName: {type: [string, 'null'], maxLength: 120}, preferredLocale: {$ref: '#/components/schemas/Locale'}}}
+    LoginRequest: {type: object, required: [email, password], properties: {email: {type: string, format: email, maxLength: 320}, password: {type: string, format: password, writeOnly: true}}}
+    RefreshRequest: {type: object, required: [refreshToken], properties: {refreshToken: {type: string, minLength: 32, maxLength: 512, writeOnly: true, description: Token opaque aléatoire; expiration absolue 7 jours; chaque renouvellement consomme l'ancien et le remplace.}}}
+    AuthSession: {type: object, required: [user, accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn], properties: {user: {$ref: '#/components/schemas/UserProfile'}, accessToken: {type: string, description: JWT valable 15 minutes}, refreshToken: {type: string, description: Token opaque aléatoire valable 7 jours; seul son hash est stocké côté serveur}, accessTokenExpiresIn: {type: integer, const: 900, description: Secondes}, refreshTokenExpiresIn: {type: integer, const: 604800, description: Secondes}}}
+    PasswordResetRequest: {type: object, required: [email], properties: {email: {type: string, format: email}}}
+    PasswordResetAccepted: {type: object, required: [message], properties: {message: {type: string, example: 'Si le compte existe et que le service est disponible, des instructions seront envoyées.'}}}
+    PasswordResetConfirmRequest: {type: object, required: [token, newPassword], properties: {token: {type: string, writeOnly: true}, newPassword: {type: string, minLength: 12, maxLength: 128, writeOnly: true}}}
+    UserProfile: {type: object, required: [id, preferredLocale, status, createdAt], properties: {id: {$ref: '#/components/schemas/Uuid'}, email: {type: [string, 'null'], format: email}, displayName: {type: [string, 'null']}, phone: {type: [string, 'null']}, preferredLocale: {$ref: '#/components/schemas/Locale'}, status: {$ref: '#/components/schemas/UserStatus'}, createdAt: {type: string, format: date-time}}}
+    ProfileUpdateRequest: {type: object, minProperties: 1, properties: {displayName: {type: [string, 'null'], maxLength: 120}, phone: {type: [string, 'null'], maxLength: 32}, preferredLocale: {$ref: '#/components/schemas/Locale'}}}
+    ChangePasswordRequest: {type: object, required: [currentPassword, newPassword], properties: {currentPassword: {type: string, writeOnly: true}, newPassword: {type: string, minLength: 12, maxLength: 128, writeOnly: true}}}
+    AnonymizeRequest: {type: object, required: [password, confirmation], properties: {password: {type: string, writeOnly: true}, confirmation: {type: string, const: ANONYMIZE}}}
+    AnonymizedAccount: {type: object, required: [id, status, anonymizedAt], properties: {id: {$ref: '#/components/schemas/Uuid'}, status: {const: ANONYMIZED}, anonymizedAt: {type: string, format: date-time}}}
+    PageResponse: {type: object, required: [content, page], properties: {content: {type: array, items: {type: object}}, page: {$ref: '#/components/schemas/PageMeta'}}}
+    PublicationStatus: {type: string, enum: [DRAFT, PUBLISHED, SUSPENDED, ARCHIVED]}
+    ModerationStatus: {type: string, enum: [PENDING, APPROVED, REJECTED]}
+    VerificationStatus: {type: string, enum: [UNVERIFIED, PENDING, VERIFIED, EXPIRED]}
+    FeeStatus: {type: string, enum: [FREE, PAID, PARTIALLY_FREE, UNKNOWN], description: UNKNOWN signifie non renseigné ou non confirmé. Valeur prévue pour la migration du module ressources; absente du schéma actuel.}
+    UserStatus: {type: string, enum: [ACTIVE, SUSPENDED, ANONYMIZED]}
+    ProposalStatus: {type: string, enum: [SUBMITTED, IN_REVIEW, ACCEPTED, REJECTED, WITHDRAWN]}
+    ReportStatus: {type: string, enum: [OPEN, IN_REVIEW, RESOLVED, DISMISSED]}
+    Coordinates: {type: object, required: [latitude, longitude], properties: {latitude: {type: number, minimum: -90, maximum: 90}, longitude: {type: number, minimum: -180, maximum: 180}}}
+    CategoryView: {type: object, required: [id, code, name], properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, name: {type: string}, description: {type: [string, 'null']}, parentId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, sortOrder: {type: integer}}}
+    RegionView: {type: object, required: [id, code, name], properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, name: {type: string}}}
+    CityView: {type: object, required: [id, code, name, region], properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, name: {type: string}, region: {$ref: '#/components/schemas/RegionView'}}}
+    ResourceContact: {type: object, required: [type, value], properties: {type: {type: string, enum: [PHONE, EMAIL, WEBSITE]}, value: {type: string}, label: {type: [string, 'null']}, verificationStatus: {$ref: '#/components/schemas/VerificationStatus'}, verifiedAt: {type: [string, 'null'], format: date-time}, validUntil: {type: [string, 'null'], format: date-time}}}
+    OpeningHours: {type: object, required: [dayOfWeek, opensAt, closesAt], properties: {dayOfWeek: {type: integer, minimum: 1, maximum: 7}, opensAt: {type: string, format: time}, closesAt: {type: string, format: time}}}
+    ResourceSummary: {type: object, required: [id, name, city, region, publicationStatus, verificationStatus, feeStatus], properties: {id: {$ref: '#/components/schemas/Uuid'}, name: {type: string}, description: {type: [string, 'null']}, categories: {type: array, items: {$ref: '#/components/schemas/CategoryView'}}, city: {$ref: '#/components/schemas/CityView'}, region: {$ref: '#/components/schemas/RegionView'}, coordinates: {anyOf: [{$ref: '#/components/schemas/Coordinates'}, {type: 'null'}]}, distanceKm: {type: [number, 'null']}, publicationStatus: {$ref: '#/components/schemas/PublicationStatus'}, verificationStatus: {$ref: '#/components/schemas/VerificationStatus'}, feeStatus: {$ref: '#/components/schemas/FeeStatus'}, contacts: {type: array, items: {$ref: '#/components/schemas/ResourceContact'}}, openingHours: {type: array, items: {$ref: '#/components/schemas/OpeningHours'}}, updatedAt: {type: string, format: date-time}}}
+    ResourceDetail: {allOf: [{$ref: '#/components/schemas/ResourceSummary'}, {type: object, properties: {addressText: {type: [string, 'null']}, accessibilityNotes: {type: [string, 'null']}, timeZone: {type: string}, scheduleExceptions: {type: array, items: {type: object}}}}]}
+    ResourcePage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/ResourceSummary'}}}}]}
+    CategoryPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/CategoryView'}}}}]}
+    CityPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/CityView'}}}}]}
+    EmergencyServiceView: {type: object, required: [id, code, name], properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, name: {type: string}, description: {type: [string, 'null']}}}
+    EmergencyContactView: {type: object, required: [id, service, region, phoneNumber, verificationStatus, verifiedAt, validUntil], properties: {id: {$ref: '#/components/schemas/Uuid'}, service: {$ref: '#/components/schemas/EmergencyServiceView'}, region: {$ref: '#/components/schemas/RegionView'}, city: {anyOf: [{$ref: '#/components/schemas/CityView'}, {type: 'null'}]}, phoneNumber: {type: string}, publicationStatus: {$ref: '#/components/schemas/PublicationStatus'}, verificationStatus: {const: VERIFIED}, verifiedAt: {type: string, format: date-time}, validUntil: {type: string, format: date-time}, source: {type: object, properties: {name: {type: string}, authority: {type: string}, url: {type: [string, 'null'], format: uri}}}}}
+    EmergencyPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/EmergencyContactView'}}}}]}
+    FavoriteReceipt: {type: object, required: [resourceId, createdAt], properties: {resourceId: {$ref: '#/components/schemas/Uuid'}, createdAt: {type: string, format: date-time}}}
+    ProposalCreateRequest: {type: object, required: [operation, schemaVersion, proposedData], properties: {operation: {type: string, enum: [CREATE, UPDATE]}, targetResourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, baseResourceVersion: {type: [integer, 'null'], minimum: 1}, schemaVersion: {type: integer, minimum: 1, default: 1}, proposedData: {type: object, additionalProperties: true}}}
+    ProposalReceipt: {type: object, required: [id, status, submittedAt], properties: {id: {$ref: '#/components/schemas/Uuid'}, status: {const: SUBMITTED}, submittedAt: {type: string, format: date-time}}}
+    ProposalView: {allOf: [{$ref: '#/components/schemas/ProposalReceipt'}, {type: object, properties: {operation: {type: string, enum: [CREATE, UPDATE]}, targetResourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, proposedData: {type: object}, reviewNote: {type: [string, 'null']}}}]}
+    ProposalPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/ProposalView'}}}}]}
+    ReportType: {type: string, enum: [INCORRECT_INFORMATION, CLOSED, DUPLICATE, SAFETY_CONCERN, OTHER]}
+    ReportCreateRequest: {type: object, required: [target, reportType], properties: {target: {$ref: '#/components/schemas/ReportTarget'}, reportType: {$ref: '#/components/schemas/ReportType'}, description: {type: [string, 'null'], maxLength: 4000}}}
+    ReportTarget: {oneOf: [{$ref: '#/components/schemas/ResourceReportTarget'}, {$ref: '#/components/schemas/EmergencyContactReportTarget'}], discriminator: {propertyName: targetType, mapping: {RESOURCE: '#/components/schemas/ResourceReportTarget', EMERGENCY_CONTACT: '#/components/schemas/EmergencyContactReportTarget'}}}
+    ResourceReportTarget: {type: object, required: [targetType, id], properties: {targetType: {const: RESOURCE}, id: {$ref: '#/components/schemas/Uuid'}}}
+    EmergencyContactReportTarget: {type: object, required: [targetType, id], properties: {targetType: {const: EMERGENCY_CONTACT}, id: {$ref: '#/components/schemas/Uuid'}}}
+    ReportReceipt: {type: object, required: [id, status, createdAt], properties: {id: {$ref: '#/components/schemas/Uuid'}, status: {const: OPEN}, createdAt: {type: string, format: date-time}}}
+    ReportView: {allOf: [{$ref: '#/components/schemas/ReportReceipt'}, {type: object, properties: {resourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, emergencyContactId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, reportType: {$ref: '#/components/schemas/ReportType'}, description: {type: [string, 'null']}, resolutionNote: {type: [string, 'null']}}}]}
+    ReportPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/ReportView'}}}}]}
+    AdminResourceWriteRequest: {type: object, required: [cityId, translations], properties: {cityId: {$ref: '#/components/schemas/Uuid'}, coordinates: {anyOf: [{$ref: '#/components/schemas/Coordinates'}, {type: 'null'}]}, timeZone: {type: string, maxLength: 64}, feeStatus: {allOf: [{$ref: '#/components/schemas/FeeStatus'}], default: UNKNOWN}, translations: {type: array, minItems: 1, maxItems: 2, items: {type: object, required: [locale, name], properties: {locale: {$ref: '#/components/schemas/Locale'}, name: {type: string, minLength: 1, maxLength: 200}, description: {type: [string, 'null']}, addressText: {type: [string, 'null']}, accessibilityNotes: {type: [string, 'null']}}}}, categoryIds: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Uuid'}}, contacts: {type: array, items: {$ref: '#/components/schemas/ResourceContactWrite'}}, openingHours: {type: array, items: {$ref: '#/components/schemas/OpeningHours'}}, scheduleExceptions: {type: array, items: {$ref: '#/components/schemas/ScheduleExceptionWrite'}}, expectedVersion: {type: [integer, 'null'], minimum: 1}}}
+    ResourceContactWrite: {type: object, required: [type, value], properties: {type: {type: string, enum: [PHONE, EMAIL, WEBSITE]}, value: {type: string, minLength: 1, maxLength: 500}, label: {type: [string, 'null'], maxLength: 120}, isPublic: {type: boolean, default: true}}}
+    ScheduleExceptionWrite: {type: object, required: [exceptionDate, closedAllDay], properties: {exceptionDate: {type: string, format: date}, closedAllDay: {type: boolean}, intervals: {type: array, items: {$ref: '#/components/schemas/ExceptionIntervalWrite'}}, note: {type: [string, 'null'], maxLength: 240}}}
+    ExceptionIntervalWrite: {type: object, required: [opensAt, closesAt], properties: {opensAt: {type: string, format: time}, closesAt: {type: string, format: time}}}
+    StatusChangeRequest: {type: object, required: [publicationStatus, moderationStatus, verificationStatus, reason], properties: {publicationStatus: {$ref: '#/components/schemas/PublicationStatus'}, moderationStatus: {$ref: '#/components/schemas/ModerationStatus'}, verificationStatus: {$ref: '#/components/schemas/VerificationStatus'}, reason: {type: string, minLength: 1, maxLength: 2000}}}
+    AdminResource: {allOf: [{$ref: '#/components/schemas/ResourceDetail'}, {type: object, properties: {moderationStatus: {$ref: '#/components/schemas/ModerationStatus'}}}]}
+    AdminResourcePage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminResource'}}}}]}
+    AdminCategoryWriteRequest: {type: object, properties: {code: {type: string, minLength: 1, maxLength: 64}, parentId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, sortOrder: {type: integer}, isActive: {type: boolean}, translations: {type: array, items: {type: object, required: [locale, name], properties: {locale: {$ref: '#/components/schemas/Locale'}, name: {type: string, minLength: 1, maxLength: 120}, description: {type: [string, 'null']}}}}}}
+    AdminCategory: {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, isActive: {type: boolean}, translations: {type: array, items: {type: object}}}}
+    AdminCategoryPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminCategory'}}}}]}
+    AdminRegionWriteRequest: {type: object, properties: {code: {type: string, minLength: 1, maxLength: 32}, isActive: {type: boolean}, translations: {type: array, items: {type: object, required: [locale, name], properties: {locale: {$ref: '#/components/schemas/Locale'}, name: {type: string, maxLength: 160}}}}}}
+    AdminRegion: {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, isActive: {type: boolean}, translations: {type: array, items: {type: object}}}}
+    AdminRegionPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminRegion'}}}}]}
+    AdminCityWriteRequest: {type: object, required: [regionId], properties: {regionId: {$ref: '#/components/schemas/Uuid'}, code: {type: string, minLength: 1, maxLength: 64}, isActive: {type: boolean}, translations: {type: array, items: {type: object, required: [locale, name], properties: {locale: {$ref: '#/components/schemas/Locale'}, name: {type: string, maxLength: 160}}}}}}
+    AdminCity: {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, code: {type: string}, isActive: {type: boolean}, translations: {type: array, items: {type: object}}}}
+    AdminCityPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminCity'}}}}]}
+    AdminUser: {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, email: {type: [string, 'null'], format: email}, displayName: {type: [string, 'null']}, status: {$ref: '#/components/schemas/UserStatus'}, preferredLocale: {$ref: '#/components/schemas/Locale'}, createdAt: {type: string, format: date-time}}}
+    AdminUserPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminUser'}}}}]}
+    UserStatusChangeRequest: {type: object, required: [status, reason], properties: {status: {type: string, enum: [ACTIVE, SUSPENDED]}, reason: {type: string, minLength: 1, maxLength: 2000}}}
+    EmergencyContactWriteRequest: {type: object, required: [serviceId, regionId, phoneNumber], properties: {serviceId: {$ref: '#/components/schemas/Uuid'}, regionId: {$ref: '#/components/schemas/Uuid'}, cityId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, phoneNumber: {type: string, minLength: 1, maxLength: 32, writeOnly: true}}}
+    ResourceVerificationRequest: {type: object, required: [sourceId, outcome, checkedAt], properties: {sourceId: {$ref: '#/components/schemas/Uuid'}, outcome: {type: string, enum: [CONFIRMED, NOT_CONFIRMED, UNREACHABLE]}, checkedAt: {type: string, format: date-time}, validUntil: {type: [string, 'null'], format: date-time}, notes: {type: [string, 'null']}}}
+    ResourceContactVerificationRequest: {type: object, required: [sourceId, outcome, checkedAt], properties: {sourceId: {$ref: '#/components/schemas/Uuid'}, outcome: {type: string, enum: [CONFIRMED, NOT_CONFIRMED, UNREACHABLE]}, checkedAt: {type: string, format: date-time}, validUntil: {type: [string, 'null'], format: date-time}, notes: {type: [string, 'null']}}}
+    OfficialEmergencySourceWriteRequest: {type: object, required: [sourceName, authority], properties: {sourceName: {type: string, minLength: 1, maxLength: 200}, authority: {type: string, minLength: 1, maxLength: 200}, sourceUrl: {type: [string, 'null'], format: uri}, officialReference: {type: [string, 'null']}, isActive: {type: boolean, default: true}}}
+    OfficialEmergencySource: {allOf: [{$ref: '#/components/schemas/OfficialEmergencySourceWriteRequest'}, {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, createdAt: {type: string, format: date-time}}}]}
+    AdminSourcePage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/OfficialEmergencySource'}}}}]}
+    EmergencyVerificationRequest: {type: object, required: [officialSourceId, outcome, checkedAt, validUntil], properties: {officialSourceId: {$ref: '#/components/schemas/Uuid'}, outcome: {type: string, enum: [CONFIRMED, NOT_CONFIRMED, UNREACHABLE]}, checkedAt: {type: string, format: date-time}, validUntil: {type: string, format: date-time}, referenceNote: {type: [string, 'null'], maxLength: 2000}}}
+    EmergencyStatusChangeRequest: {$ref: '#/components/schemas/StatusChangeRequest'}
+    AdminEmergencyContact: {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, phoneNumber: {type: string}, publicationStatus: {$ref: '#/components/schemas/PublicationStatus'}, moderationStatus: {$ref: '#/components/schemas/ModerationStatus'}, verificationStatus: {$ref: '#/components/schemas/VerificationStatus'}, validUntil: {type: [string, 'null'], format: date-time}}}
+    AdminEmergencyPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminEmergencyContact'}}}}]}
+    ProposalReviewRequest: {type: object, required: [decision, reason], properties: {decision: {type: string, enum: [IN_REVIEW, ACCEPTED, REJECTED]}, reason: {type: string, minLength: 1, maxLength: 2000}, expectedResourceVersion: {type: [integer, 'null'], minimum: 1}}}
+    ReportReviewRequest: {type: object, required: [status], properties: {status: {type: string, enum: [IN_REVIEW, RESOLVED, DISMISSED]}, resolutionNote: {type: [string, 'null'], minLength: 1, maxLength: 2000}}, allOf: [{if: {properties: {status: {enum: [RESOLVED, DISMISSED]}}}, then: {required: [resolutionNote], properties: {resolutionNote: {type: string, minLength: 1, maxLength: 2000}}}}]}
+    AdminStats: {type: object, properties: {resourcesByStatus: {type: object, additionalProperties: {type: integer}}, pendingProposals: {type: integer}, openReports: {type: integer}, emergencyContactsToVerify: {type: integer}}}

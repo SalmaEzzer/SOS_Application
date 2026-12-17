@@ -57,13 +57,13 @@ Responsabilités prévues (à préciser avec les cas d'usage avant d'implémente
 | `favorite` | Associations entre un utilisateur et ses ressources favorites. |
 | `proposal` | Propositions de correction ou d'ajout, en attente de modération. |
 | `report` | Signalements de problèmes liés à une ressource et suivi de leur traitement. |
-| `notification` | Notifications, canaux et préférences de consentement. |
+| `notification` | Futurs messages et préférences; aucune table ni route de notification n'existe dans V1–V7. |
 
-`config` assemble les paramètres d'environnement, CORS et OpenAPI ; `security` porte les règles HTTP et accueillera ensuite JWT ; `common` contient les réponses partagées ; `exception` traduit les erreurs en réponses HTTP communes. Ces packages ne remplacent pas les couches de chaque fonctionnalité.
+`config` assemble les paramètres d'environnement, CORS et OpenAPI ; `security` porte les règles HTTP et accueillera ensuite JWT ; `common` contient les types HTTP partagés (`ApiError`, `PageResponse<T>`, `PageMetadata`, locales supportées) ; `exception` traduit les erreurs en réponses HTTP communes. Ces packages ne remplacent pas les couches de chaque fonctionnalité. Les DTO OpenAPI et contrats machine-readable résident dans `docs/openapi/`; les DTO des requêtes/réponses de chaque fonctionnalité seront définis dans son package `dto/`. Les entités JPA ne sont jamais partagées avec les clients.
 
 L'API autorise publiquement uniquement `GET /api/v1/health` et, en profil `dev`, Swagger. Les autres routes sont refusées par défaut. CORS utilise une liste d'origines configurable ; les valeurs de développement ne doivent pas être reprises en production sans validation.
 
-Flyway gère les migrations dans `backend/src/main/resources/db/migration/`. Hibernate utilise `ddl-auto=validate` : il valide les entités lorsqu'elles existeront, mais ne crée ni ne modifie le schéma. Flyway crée le schéma PostgreSQL `sos`, sa table technique d'historique, puis exécute V1 qui s'assure que le schéma existe. Aucune table métier n'est définie.
+Flyway gère les migrations dans `backend/src/main/resources/db/migration/`. Hibernate utilise `ddl-auto=validate` : il validera les entités lorsqu'elles existeront, sans créer ni modifier le schéma. V1 à V7 définissent 33 tables applicatives dans `sos` (identité, géographie, catégories, ressources, vérifications, urgences, favoris, propositions et signalements), sans données métier initiales; les rôles USER/ADMIN sont les seules lignes de référence. La structure actuelle et ses contraintes sont décrites dans [DATABASE.md](DATABASE.md). Les endpoints métier demeurent non implémentés; seul health fonctionne. Ne pas modifier les migrations déjà partagées, toute évolution exige une migration additive.
 
 ## Administration et données
 
@@ -71,7 +71,7 @@ Flyway gère les migrations dans `backend/src/main/resources/db/migration/`. Hib
 
 ## Échanges et erreurs
 
-L’API est versionnée sous `/api/v1`, utilise JSON UTF-8 et des codes HTTP standards. Les erreurs ont un format stable documenté dans [API.md](API.md). Les secrets et URL d’environnement sont fournis hors du dépôt.
+L’API est versionnée sous `/api/v1`, utilise JSON UTF-8 et des codes HTTP standards. Le contrat cible, ses DTO, permissions et statuts sont décrits dans [API.md](API.md) et `openapi/sos-v1.yaml`; le contrat n'implique pas que les routes métier soient disponibles. Les erreurs ont un format stable documenté dans [API.md](API.md). Les secrets et URL d’environnement sont fournis hors du dépôt.
 
 ## Tests
 
