@@ -1,0 +1,15 @@
+{
+  "operation": "CREATE",
+  "schemaVersion": 1,
+  "proposedData": {
+    "demoOnly": true,
+    "notice": "DONNÉE SYNTHÉTIQUE — NON RÉELLE, À NE PAS PUBLIER",
+    "translations": [
+      {
+        "locale": "fr-MA",
+        "name": "Ressource de démonstration (non réelle)",
+        "description": "Exemple de structure de proposition uniquement."
+      }
+    ]
+  }
+}

@@ -13,6 +13,8 @@ La répartition est indicative ; chaque fonctionnalité reste revue par une autr
 | Backend métier/sécurité | Services, règles métier et Spring Security/JWT |
 | Données/intégration | Migrations, PostgreSQL, documentation et intégration transverse |
 
+Avant de se partager les routes, consulter `docs/API.md` et `docs/openapi/sos-v1.yaml`. Le contrat est la source commune pour Android et Admin Web; il ne prouve pas qu'une route existe dans le backend. Confirmer son implémentation dans l'inventaire API et par un test avant de brancher une page dessus. Refresh/logout/reset restent à implémenter en phase 6 avec les tables de session et de jetons; l'envoi réel des emails attend la configuration d'un fournisseur.
+
 Faire tourner les rôles pour partager les connaissances. Aucun module n’appartient exclusivement à une personne.
 
 ## Conventions de nommage
@@ -22,6 +24,7 @@ Faire tourner les rôles pour partager les connaissances. Aucun module n’appar
 - Fichiers et répertoires : noms explicites en minuscules ; SQL `V<version>__<description_en_snake_case>.sql` (si Flyway est validé).
 - Android : suffixer clairement `ViewModel`, `Repository`, `DataSource`, `Dto`, `Entity` selon la couche. Éviter les noms génériques `Manager`/`Utils` sans rôle précis.
 - API : chemins de ressources au pluriel ; JSON `camelCase`.
+- API : UUID issus des clés SQL; dates/instants ISO 8601 avec fuseau; `fr-MA`/`ar-MA`; pagination page zéro, taille max 50 et réponse commune. Ne pas ajouter un paramètre ou un statut local divergent du contrat sans le mettre à jour d'abord.
 
 ## Git et GitHub
 
@@ -40,4 +43,7 @@ Faire tourner les rôles pour partager les connaissances. Aucun module n’appar
 - Ne pas ajouter de dépendance sans besoin identifié et revue de version/licence/maintenance.
 - Configurer secrets et environnements hors du code ; aucune donnée personnelle dans logs ou fixtures commitées.
 - Toute modification de schéma inclut une migration additive relue et une note sur compatibilité.
+- Contrôleurs exposent des DTO dédiés; ne jamais renvoyer une entité JPA, `passwordHash`, jeton, ou champ interne. Les listes privées sont filtrées par le propriétaire authentifié dans le service, pas seulement par le client.
+- Ressource publique = publiée et approuvée. Un contact d'urgence public exige en plus vérification non expirée et source officielle active, vérifiées au moment de la lecture. Ne jamais ajouter de numéro, source ou ressource de démonstration aux données réelles.
+- Les transitions de statuts documentées comme proposées doivent être validées par la responsable avant l'implémentation. Chaque décision de modération/vérification écrit son historique dans la même transaction.
 - Les fonctionnalités d’urgence doivent être explicites sur leur fiabilité et leur couverture ; ne jamais laisser croire qu’un écran ou numéro non connecté est un service opérationnel.

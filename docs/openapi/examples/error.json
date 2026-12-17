@@ -1,0 +1,10 @@
+{
+  "timestamp": "2026-12-17T12:00:00Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Une ou plusieurs valeurs sont invalides.",
+  "path": "/api/v1/resources",
+  "fieldErrors": {
+    "page": "doit être supérieur ou égal à 0"
+  }
+}
