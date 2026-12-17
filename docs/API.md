@@ -43,7 +43,7 @@ Les valeurs de `sort` sont des champs d'API autorisés, jamais des noms de colon
 | `GET /emergency/contacts`, `GET /admin/emergency/contacts` | `validUntil`, `createdAt` | `validUntil,asc` (admin : `createdAt,desc`) |
 | `GET /favorites` | `createdAt`, `name` | `createdAt,desc` |
 | `GET /proposals`, `GET /admin/proposals` | `submittedAt`, `updatedAt` | `submittedAt,desc` (taille par défaut 20, maximum 50) |
-| `GET /reports`, `GET /admin/reports` | `createdAt`, `updatedAt` | `createdAt,desc` |
+| `GET /reports`, `GET /admin/reports` | `createdAt`, `updatedAt` | `createdAt,desc` (taille par défaut 20, maximum 50) |
 | `GET /admin/resources` | `createdAt`, `updatedAt`, `name` | `updatedAt,desc` |
 | `GET /admin/users` | `createdAt`, `status` | `createdAt,desc` |
 | `GET /admin/emergency/sources` | `sourceName`, `authority` | `sourceName,asc` |
@@ -112,9 +112,9 @@ Les erreurs listées s'ajoutent aux erreurs communes `400/401/403/404/409/500`. 
 | `GET /proposals` | `status?`, pagination/tri → page `ProposalResponse` | USER ou ADMIN authentifié; chacun voit uniquement ses propositions. Tri `submittedAt`/`updatedAt`, défaut `submittedAt,desc`; taille 20 par défaut, maximum 50. `200`, `400`, `401`, `403`. |
 | `GET /proposals/{proposalId}` | UUID → `ProposalResponse` | Auteur propriétaire ou ADMIN; `404` pour une proposition absente ou appartenant à un autre utilisateur. `200`, `401`, `403`, `404`. |
 | `DELETE /proposals/{proposalId}` | UUID, query `reason?` → aucun corps | Auteur ou ADMIN; seulement `SUBMITTED`/`IN_REVIEW`; l'auteur peut omettre `reason`, ADMIN doit le fournir (1–2000 caractères non blancs); `204`; statut `WITHDRAWN` et historique conservés. `400`, `401`, `403`, `404`, `409`. Aucun corps de requête. |
-| `POST /reports` | `CreateReportRequest {target:{targetType,id},reportType,description?}` → `ReportReceipt` | Authentifié; `targetType=RESOURCE` ou `EMERGENCY_CONTACT`, une seule cible typée; cible doit exister, même si suspendue; `reportType` dans enum SQL; description max 4000 proposée. `201`, pas d'effet direct sur l'objet. |
-| `GET /reports` | `status?`, pagination/tri → page `ReportView` | USER voit ses signalements; ADMIN peut consulter la file globale. |
-| `GET /reports/{reportId}` | UUID → `ReportView` | Auteur ou ADMIN; propriétaires seuls; `404` autrement. |
+| `POST /reports` | `ReportCreateRequest {target:{targetType,id},reportType,description?}` → `ReportReceipt` | USER ou ADMIN authentifié; `targetType=RESOURCE` ou `EMERGENCY_CONTACT`, une seule cible; cible existante même si suspendue; `reportType` conforme à l'enum SQL; description facultative, maximum 4000 caractères. Réponse `201` au statut initial `OPEN`; `400`, `401`, `403`, `404`, `409`. Aucun effet direct sur la cible. |
+| `GET /reports` | `status?`, pagination/tri → page `ReportView` | USER et ADMIN voient uniquement leurs propres signalements sur cette route. Pagination par défaut 20, maximum 50; tri `createdAt`/`updatedAt`, défaut `createdAt,desc`. `200`, `400`, `401`, `403`. |
+| `GET /reports/{reportId}` | UUID → `ReportView` | Auteur propriétaire ou ADMIN; `404` pour un signalement absent ou appartenant à un autre utilisateur. `200`, `401`, `403`, `404`. |
 
 ### Administration
 
@@ -153,8 +153,10 @@ Toutes ces routes exigent le rôle `ADMIN`, contrôles d'audit et validation ser
 | `GET /admin/proposals` | `status?`, pagination/tri → page `ProposalResponse` | ADMIN uniquement; sans filtre, file `SUBMITTED` et `IN_REVIEW`; filtre explicite possible sur chacun des cinq statuts. Tri et pagination comme ci-dessus. `200`, `400`, `401`, `403`. |
 | `POST /admin/proposals/{proposalId}/in-review?reason=...` | UUID, query `reason` obligatoire → `ProposalResponse` | ADMIN uniquement; seule transition `SUBMITTED` → `IN_REVIEW`; motif 1–2000 caractères non blancs; historique ajouté. `200`, `400`, `401`, `403`, `404`, `409`. |
 | `POST /admin/proposals/{proposalId}/review` | `ProposalReviewRequest {decision:"ACCEPTED"|"REJECTED",reason,expectedResourceVersion?}` → `ProposalResponse` | ADMIN uniquement; décision depuis `IN_REVIEW`; motif obligatoire pour les deux décisions. Pour accepter un `UPDATE`, la version attendue est obligatoire et doit correspondre à la version de base et à la dernière version enregistrée; sinon `409`. Le service change le statut et écrit l'historique; il n'applique pas la proposition à une ressource. `200`, `400`, `401`, `403`, `404`, `409`. |
-| `GET /admin/reports` | `status?`, `reportType?`, pagination/tri → page `ReportView` | File de traitement. |
-| `POST /admin/reports/{reportId}/review` | `ReportReviewRequest {status:"IN_REVIEW"|"RESOLVED"|"DISMISSED",resolutionNote?}` → vue | résolution/fermeture horodatée et historisée; le signalement ne change pas automatiquement la ressource. |
+| `GET /admin/reports` | `status?`, `reportType?`, pagination/tri → page `ReportView` | ADMIN uniquement; tous les signalements, avec filtres facultatifs. Pagination par défaut 20, maximum 50; tri `createdAt`/`updatedAt`, défaut `createdAt,desc`. `200`, `400`, `401`, `403`. |
+| `POST /admin/reports/{reportId}/review` | `ReportReviewRequest {status:"IN_REVIEW"|"RESOLVED"|"DISMISSED",resolutionNote?}` → `ReportView` | ADMIN uniquement; transitions `OPEN → IN_REVIEW` puis `IN_REVIEW → RESOLVED/DISMISSED`; pour `IN_REVIEW`, `resolutionNote` doit être absente ou `null` (texte interdit); pour `RESOLVED`/`DISMISSED`, elle est obligatoire et non blanche; maximum 2000 caractères. Mise à jour et historique sont transactionnels; la cible n'est pas modifiée. `200`, `400`, `401`, `403`, `404`, `409`. |
+
+`ReportReceipt` contient `id`, `status` (toujours `OPEN` à la création) et `createdAt`. `ReportView` contient `id`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED` ou `DISMISSED`), `createdAt`, `resourceId`, `emergencyContactId`, `reportType`, `description` et `resolutionNote`. Un seul des deux identifiants de cible est renseigné; `description` et `resolutionNote` peuvent être nuls. Les identifiants du déclarant, de l'assigné et de l'acteur historique ne sont pas exposés.
 
 `ProposalResponse` contient `id`, `operation`, `targetResourceId`, `baseResourceVersion`, `proposedData`, `schemaVersion`, `moderationStatus`, `submittedAt`, `reviewedAt` et `reviewNote`. `targetResourceId`, `baseResourceVersion`, `reviewedAt` et `reviewNote` sont nullables; les autres champs sont requis. Les identifiants d'auteur et de reviewer ne sont pas exposés. `proposedData` est actuellement accepté comme objet JSON présent, sans contrôle de ses champs métier ni rejet des propriétés inconnues; sa structure reste à définir. L'historique est enregistré par le service, mais aucune route de lecture de cet historique n'est exposée à ce stade.
 
@@ -178,7 +180,7 @@ Ces DTO sont des contrats à créer par les responsables de modules lors de la p
 | `emergency` | `EmergencyContactWriteRequest`, `EmergencyVerificationRequest`, `EmergencyStatusChangeRequest`, `OfficialEmergencySourceWriteRequest` | `EmergencyContactView`, `AdminEmergencyContactView`, `PageResponse<EmergencyContactView>` | Vérification officielle, date de validité, filtrage strict de la lecture publique. |
 | `favorite` | identifiant ressource dans l'URL | `FavoriteReceipt`, `PageResponse<ResourceSummary>` | Écriture propriétaire et ressources encore publiques. |
 | `proposal` | `ProposalCreateRequest`, `ProposalReviewRequest` | `ProposalResponse`, `PageResponse<ProposalResponse>` | Validation de l'enveloppe, workflow de modération. La structure métier de `proposedData` reste à définir. |
-| `report` | `CreateReportRequest`, `ReportReviewRequest` | `ReportReceipt`, `ReportView`, `PageResponse<ReportView>` | Une seule cible, propriété et historique append-only. |
+| `report` | `ReportCreateRequest`, `ReportReviewRequest` | `ReportReceipt`, `ReportView`, `PageResponse<ReportView>` | Une seule cible, propriété et historique append-only. |
 | `admin` | `AdminStatsQuery` (si filtres ajoutés) | `AdminStatsView` | Agrégats et orchestration d'administration; réutiliser les DTO des modules plutôt que créer des copies. |
 
 ## Sessions, désactivation et tokens
