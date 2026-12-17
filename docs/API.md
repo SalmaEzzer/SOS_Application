@@ -42,7 +42,7 @@ Les valeurs de `sort` sont des champs d'API autorisés, jamais des noms de colon
 | `GET /locations/regions/{regionId}/cities`, `GET /admin/locations/regions`, `GET /admin/locations/cities` | `name`, `code` | `name,asc` |
 | `GET /emergency/contacts`, `GET /admin/emergency/contacts` | `validUntil`, `createdAt` | `validUntil,asc` (admin : `createdAt,desc`) |
 | `GET /favorites` | `createdAt`, `name` | `createdAt,desc` |
-| `GET /proposals`, `GET /admin/proposals` | `submittedAt`, `updatedAt` | `submittedAt,desc` |
+| `GET /proposals`, `GET /admin/proposals` | `submittedAt`, `updatedAt` | `submittedAt,desc` (taille par défaut 20, maximum 50) |
 | `GET /reports`, `GET /admin/reports` | `createdAt`, `updatedAt` | `createdAt,desc` |
 | `GET /admin/resources` | `createdAt`, `updatedAt`, `name` | `updatedAt,desc` |
 | `GET /admin/users` | `createdAt`, `status` | `createdAt,desc` |
@@ -108,10 +108,10 @@ Les erreurs listées s'ajoutent aux erreurs communes `400/401/403/404/409/500`. 
 | `GET /favorites` | pagination, tri → page `ResourceSummary` | Compte authentifié; données du propriétaire uniquement; ne renvoie que les ressources actuellement publiques. |
 | `PUT /favorites/{resourceId}` | UUID → `{resourceId,createdAt}` | Authentifié; cible publiée; idempotent; `201` ajouté ou `200` déjà présent, `404` cible non visible. |
 | `DELETE /favorites/{resourceId}` | UUID → aucun | Authentifié, propriétaire uniquement; `204`, idempotent. |
-| `POST /proposals` | `CreateProposalRequest {operation,targetResourceId?,baseResourceVersion?,schemaVersion,proposedData}` → `ProposalReceipt` | Authentifié; `CREATE` sans cible/version; `UPDATE` avec cible et version positive; données JSON objet, version de schéma connue, taille maximale à configurer. `201`. Le serveur valide les champs autorisés et conserve un instantané, sans publier. |
-| `GET /proposals` | `status?`, pagination/tri → page `ProposalView` | Authentifié; USER voit ses propositions; ADMIN peut filtrer toutes. Les utilisateurs ne peuvent pas choisir un autre propriétaire. |
-| `GET /proposals/{proposalId}` | UUID → `ProposalView` | Auteur propriétaire ou ADMIN; `404` pour un autre propriétaire. |
-| `DELETE /proposals/{proposalId}` | UUID → aucun | Auteur; seulement `SUBMITTED`/`IN_REVIEW` si règles de modération permettent retrait; réponse `204`; statut final `WITHDRAWN` et historique conservés. |
+| `POST /proposals` | `ProposalCreateRequest {operation,targetResourceId?,baseResourceVersion?,schemaVersion,proposedData}` → `ProposalResponse` | USER ou ADMIN authentifié; `CREATE` sans cible/version; `UPDATE` avec cible/version positive; `schemaVersion=1`; objet JSON requis. Validation métier des champs de cet objet non implémentée. `201`, `400`, `401`, `403`, `409`. |
+| `GET /proposals` | `status?`, pagination/tri → page `ProposalResponse` | USER ou ADMIN authentifié; chacun voit uniquement ses propositions. Tri `submittedAt`/`updatedAt`, défaut `submittedAt,desc`; taille 20 par défaut, maximum 50. `200`, `400`, `401`, `403`. |
+| `GET /proposals/{proposalId}` | UUID → `ProposalResponse` | Auteur propriétaire ou ADMIN; `404` pour une proposition absente ou appartenant à un autre utilisateur. `200`, `401`, `403`, `404`. |
+| `DELETE /proposals/{proposalId}` | UUID, query `reason?` → aucun corps | Auteur ou ADMIN; seulement `SUBMITTED`/`IN_REVIEW`; l'auteur peut omettre `reason`, ADMIN doit le fournir (1–2000 caractères non blancs); `204`; statut `WITHDRAWN` et historique conservés. `400`, `401`, `403`, `404`, `409`. Aucun corps de requête. |
 | `POST /reports` | `CreateReportRequest {target:{targetType,id},reportType,description?}` → `ReportReceipt` | Authentifié; `targetType=RESOURCE` ou `EMERGENCY_CONTACT`, une seule cible typée; cible doit exister, même si suspendue; `reportType` dans enum SQL; description max 4000 proposée. `201`, pas d'effet direct sur l'objet. |
 | `GET /reports` | `status?`, pagination/tri → page `ReportView` | USER voit ses signalements; ADMIN peut consulter la file globale. |
 | `GET /reports/{reportId}` | UUID → `ReportView` | Auteur ou ADMIN; propriétaires seuls; `404` autrement. |
@@ -150,10 +150,13 @@ Toutes ces routes exigent le rôle `ADMIN`, contrôles d'audit et validation ser
 | `PATCH /admin/emergency/sources/{sourceId}` | champs partiels → vue | Désactivation possible; historique existant conservé. |
 | `POST /admin/resources/{resourceId}/verifications` | `ResourceVerificationRequest {sourceId,outcome,checkedAt,validUntil?,notes?}` → événement + vue | Source présente, résultat enum SQL; historique append-only. |
 | `POST /admin/resources/{resourceId}/contacts/{contactId}/verifications` | `ResourceContactVerificationRequest {sourceId,outcome,checkedAt,validUntil?,notes?}` → événement + contact | Vérifie que le contact appartient à la ressource; l'historique spécifique est append-only dans `resource_contact_verifications`. |
-| `GET /admin/proposals` | `status?`, pagination/tri → page `ProposalView` | File de modération. |
-| `POST /admin/proposals/{proposalId}/review` | `ProposalReviewRequest {decision:"IN_REVIEW"|"ACCEPTED"|"REJECTED",reason,expectedResourceVersion?}` → vue | Raisons obligatoires pour rejet; accepte correction seulement si version attendue correspond. Acceptation de création n'implique publication qu'après validation/admin. `409` version obsolète. |
+| `GET /admin/proposals` | `status?`, pagination/tri → page `ProposalResponse` | ADMIN uniquement; sans filtre, file `SUBMITTED` et `IN_REVIEW`; filtre explicite possible sur chacun des cinq statuts. Tri et pagination comme ci-dessus. `200`, `400`, `401`, `403`. |
+| `POST /admin/proposals/{proposalId}/in-review?reason=...` | UUID, query `reason` obligatoire → `ProposalResponse` | ADMIN uniquement; seule transition `SUBMITTED` → `IN_REVIEW`; motif 1–2000 caractères non blancs; historique ajouté. `200`, `400`, `401`, `403`, `404`, `409`. |
+| `POST /admin/proposals/{proposalId}/review` | `ProposalReviewRequest {decision:"ACCEPTED"|"REJECTED",reason,expectedResourceVersion?}` → `ProposalResponse` | ADMIN uniquement; décision depuis `IN_REVIEW`; motif obligatoire pour les deux décisions. Pour accepter un `UPDATE`, la version attendue est obligatoire et doit correspondre à la version de base et à la dernière version enregistrée; sinon `409`. Le service change le statut et écrit l'historique; il n'applique pas la proposition à une ressource. `200`, `400`, `401`, `403`, `404`, `409`. |
 | `GET /admin/reports` | `status?`, `reportType?`, pagination/tri → page `ReportView` | File de traitement. |
 | `POST /admin/reports/{reportId}/review` | `ReportReviewRequest {status:"IN_REVIEW"|"RESOLVED"|"DISMISSED",resolutionNote?}` → vue | résolution/fermeture horodatée et historisée; le signalement ne change pas automatiquement la ressource. |
+
+`ProposalResponse` contient `id`, `operation`, `targetResourceId`, `baseResourceVersion`, `proposedData`, `schemaVersion`, `moderationStatus`, `submittedAt`, `reviewedAt` et `reviewNote`. `targetResourceId`, `baseResourceVersion`, `reviewedAt` et `reviewNote` sont nullables; les autres champs sont requis. Les identifiants d'auteur et de reviewer ne sont pas exposés. `proposedData` est actuellement accepté comme objet JSON présent, sans contrôle de ses champs métier ni rejet des propriétés inconnues; sa structure reste à définir. L'historique est enregistré par le service, mais aucune route de lecture de cet historique n'est exposée à ce stade.
 
 ### Exemples
 
@@ -174,7 +177,7 @@ Ces DTO sont des contrats à créer par les responsables de modules lors de la p
 | `location` | `AdminRegionWriteRequest`, `AdminCityWriteRequest`, `NearbySearchQuery` | `RegionView`, `CityView`, `PageResponse<CityView>` | Référentiels et calcul de proximité; mêmes UUID que SQL. |
 | `emergency` | `EmergencyContactWriteRequest`, `EmergencyVerificationRequest`, `EmergencyStatusChangeRequest`, `OfficialEmergencySourceWriteRequest` | `EmergencyContactView`, `AdminEmergencyContactView`, `PageResponse<EmergencyContactView>` | Vérification officielle, date de validité, filtrage strict de la lecture publique. |
 | `favorite` | identifiant ressource dans l'URL | `FavoriteReceipt`, `PageResponse<ResourceSummary>` | Écriture propriétaire et ressources encore publiques. |
-| `proposal` | `CreateProposalRequest`, `ProposalReviewRequest` | `ProposalReceipt`, `ProposalView`, `PageResponse<ProposalView>` | Validation versionnée de `proposedData`, workflow modération. |
+| `proposal` | `ProposalCreateRequest`, `ProposalReviewRequest` | `ProposalResponse`, `PageResponse<ProposalResponse>` | Validation de l'enveloppe, workflow de modération. La structure métier de `proposedData` reste à définir. |
 | `report` | `CreateReportRequest`, `ReportReviewRequest` | `ReportReceipt`, `ReportView`, `PageResponse<ReportView>` | Une seule cible, propriété et historique append-only. |
 | `admin` | `AdminStatsQuery` (si filtres ajoutés) | `AdminStatsView` | Agrégats et orchestration d'administration; réutiliser les DTO des modules plutôt que créer des copies. |
 
@@ -236,12 +239,11 @@ Seuls `USER` et `ADMIN` existent en base; le terme modérateur ci-dessous désig
 
 | État initial → cible | Acteur | Conditions nécessaires | Interdit |
 |---|---|---|---|
-| Création → `SUBMITTED` | USER authentifié | `CREATE` sans cible/base version; `UPDATE` avec cible et `base_resource_version`; historique initial | Soumission visiteur ou JSON non objet |
-| `SUBMITTED` → `IN_REVIEW` | ADMIN/modérateur | Attribution/revue et historique append-only | Auteur seul décide |
-| `SUBMITTED` → `WITHDRAWN` | Auteur; ADMIN si action motivée | Pas encore de décision finale; historiser | Retirer une proposition acceptée/rejetée |
-| `IN_REVIEW` → `ACCEPTED` | ADMIN/modérateur | Vérification de `base_resource_version`; accepted exige `reviewed_by_user_id` et `reviewed_at` (V5); application atomique, proposition CREATE produit un brouillon | Publication directe sans revue complète; accepter une version obsolète |
-| `IN_REVIEW` → `REJECTED` | ADMIN/modérateur | Motif et champs reviewer requis par V5; historique | Décision anonyme/non historisée |
-| `IN_REVIEW` → `WITHDRAWN` | Auteur avec autorisation de retrait confirmée, ou ADMIN | Politique et motif à approuver, événement de statut | Modification directe de l'historique |
+| Création → `SUBMITTED` | USER ou ADMIN authentifié | `CREATE` sans cible/version; `UPDATE` avec cible et `base_resource_version` positive; `schemaVersion=1`; `proposedData` objet; historique initial | Soumission visiteur ou `proposedData` non objet |
+| `SUBMITTED` → `IN_REVIEW` | ADMIN | `POST /admin/proposals/{proposalId}/in-review` avec motif; historique append-only | Auteur seul décide |
+| `SUBMITTED`/`IN_REVIEW` → `WITHDRAWN` | Auteur ou ADMIN | `DELETE /proposals/{proposalId}`; `reason` facultatif pour l'auteur, obligatoire pour ADMIN; événement historisé | Retirer une proposition acceptée/rejetée |
+| `IN_REVIEW` → `ACCEPTED` | ADMIN | `POST /admin/proposals/{proposalId}/review`; motif requis; pour UPDATE, version attendue égale à la version de base et dernière version enregistrée; champs reviewer et date requis par V5 | Publier directement ou accepter un UPDATE obsolète |
+| `IN_REVIEW` → `REJECTED` | ADMIN | Même route de revue; motif requis; champs reviewer et date requis par V5; historique | Décision anonyme/non historisée |
 | `ACCEPTED/REJECTED/WITHDRAWN` → autre état | Aucun (interdit) | Nouvelle contribution si besoin | Réécrire état terminal ou supprimer audit |
 
 ### Signalements (`OPEN`, `IN_REVIEW`, `RESOLVED`, `DISMISSED`)
@@ -260,7 +262,7 @@ Seuls `USER` et `ADMIN` existent en base; le terme modérateur ci-dessous désig
 1. La responsable a validé les durées et règles de tokens ci-dessus; la migration de session/refresh/reset reste à implémenter en phase 6, avant les parcours d'authentification. La durée exacte du token de reset et la durée de session maximale restent à décider.
 2. Valider la politique de mot de passe proposée (12–128 caractères), la limitation de débit et le stockage sécurisé des tokens Android.
 3. Valider la matrice de transition ci-dessus, notamment qui attribue ADMIN et le comportement d'anonymisation d'un administrateur.
-4. Fixer le schéma détaillé/versionné de `proposedData` et les limites de taille; fixer les champs de ressource nécessaires à la publication.
+4. Fixer le schéma détaillé/versionné et les limites de taille de `proposedData`. Actuellement, le code vérifie seulement la présence d'un objet JSON; il ne valide ni les champs métier ni les propriétés inconnues.
 5. Choisir la stratégie de distance (requête PostgreSQL sphérique ou PostGIS), le champ `openNow` (calcul à la demande) et les règles d'arrondi des distances.
 6. Valider si `GET /admin/users` expose le courriel aux administrateurs et selon quel audit; aucun hash de mot de passe ne peut être exposé.
 7. Le module `resource` devra ajouter par migration additive `resources.fee_status VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN'` et `CHECK (fee_status IN ('FREE','PAID','PARTIALLY_FREE','UNKNOWN'))`; filtre exact `feeStatus=...`. N'appliquer aucun fallback qui assimile `UNKNOWN` à `FREE` ou `PARTIALLY_FREE`.
