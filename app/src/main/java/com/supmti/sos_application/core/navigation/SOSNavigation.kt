@@ -29,6 +29,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.supmti.sos_application.SOSApplication
+import com.supmti.sos_application.core.network.SessionState
+import com.supmti.sos_application.features.auth.AccountAccess
+import com.supmti.sos_application.features.auth.canOpenFavorites
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +120,17 @@ fun SOSNavigation() {
             composable(SOSRoutes.Search) { SearchScreen() }
             composable(SOSRoutes.Emergency) { EmergencyScreen() }
             composable(SOSRoutes.Map) { MapScreen() }
-            composable(SOSRoutes.Favorites) { FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) }) }
+            composable(SOSRoutes.Favorites) {
+                val client = (LocalContext.current.applicationContext as SOSApplication).apiClient
+                val session by client.sessionManager.state.collectAsState()
+                if (session.canOpenFavorites()) {
+                    FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) })
+                } else {
+                    AccountAccess(client, expired = session == SessionState.SessionExpired) {
+                        navController.popBackStack(SOSRoutes.Home, inclusive = false)
+                    }
+                }
+            }
             if (BuildConfig.DEBUG) {
                 composable(SOSRoutes.ComponentGallery) { ComponentGalleryScreen() }
                 composable(SOSRoutes.NetworkDebug) {

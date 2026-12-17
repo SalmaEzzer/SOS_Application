@@ -1,0 +1,29 @@
+<resources>
+    <string name="auth_brand">SOS</string>
+    <string name="auth_login">Se connecter</string>
+    <string name="auth_register">Créer un compte</string>
+    <string name="auth_back">Retour à la connexion</string>
+    <string name="auth_guest">Continuer en tant qu’invité</string>
+    <string name="auth_intro">Connectez-vous pour retrouver vos favoris.</string>
+    <string name="auth_join">Enregistrez vos ressources préférées avec un compte SOS.</string>
+    <string name="auth_email">Adresse e-mail</string>
+    <string name="auth_password">Mot de passe</string>
+    <string name="auth_name">Nom d’affichage (facultatif)</string>
+    <string name="auth_confirm">Confirmer le mot de passe</string>
+    <string name="auth_show">Afficher le mot de passe</string>
+    <string name="auth_hide">Masquer le mot de passe</string>
+    <string name="auth_loading">Envoi en cours…</string>
+    <string name="auth_rules">Utilisez entre 12 et 128 caractères.</string>
+    <string name="auth_bad_password">Saisissez votre mot de passe (128 caractères maximum).</string>
+    <string name="auth_bad_email">Saisissez une adresse e-mail valide (320 caractères maximum).</string>
+    <string name="auth_bad_name">Limitez le nom à 120 caractères.</string>
+    <string name="auth_mismatch">Les mots de passe ne correspondent pas.</string>
+    <string name="auth_invalid">Adresse e-mail ou mot de passe incorrect.</string>
+    <string name="auth_offline">Connexion impossible. Vérifiez votre réseau et réessayez.</string>
+    <string name="auth_server">Service indisponible. Réessayez plus tard.</string>
+    <string name="auth_expired">Votre session a expiré. Reconnectez-vous pour accéder aux favoris.</string>
+    <string name="auth_validation">Vérifiez les informations saisies.</string>
+    <string name="auth_conflict">Impossible de créer ce compte. Essayez de vous connecter.</string>
+    <string name="auth_limit">Trop de tentatives. Patientez avant de réessayer.</string>
+    <string name="auth_failure">La demande a échoué. Veuillez réessayer.</string>
+</resources>
