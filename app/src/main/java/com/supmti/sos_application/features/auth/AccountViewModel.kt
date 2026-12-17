@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal fun SessionState.canOpenFavorites() = this == SessionState.Authenticated
+internal fun SessionState.canOpenPrivateArea() = this == SessionState.Authenticated
 
 internal enum class Field { Name, Email, Password, Confirmation }
 

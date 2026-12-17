@@ -29,12 +29,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.supmti.sos_application.R
+import com.supmti.sos_application.core.network.ApiClient
+import com.supmti.sos_application.features.profile.LogoutState
+import com.supmti.sos_application.features.profile.LogoutViewModel
+import com.supmti.sos_application.features.profile.ProfileScreen
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import com.supmti.sos_application.SOSApplication
 import com.supmti.sos_application.core.network.SessionState
 import com.supmti.sos_application.features.auth.AccountAccess
-import com.supmti.sos_application.features.auth.canOpenFavorites
+import com.supmti.sos_application.features.auth.canOpenPrivateArea
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +76,7 @@ private object SOSRoutes {
     const val Emergency = "emergency"
     const val Map = "map"
     const val Favorites = "favorites"
+    const val Profile = "profile"
     const val ComponentGallery = "component-gallery"
     const val NetworkDebug = "network-debug"
 }
@@ -80,15 +92,35 @@ fun SOSNavigation() {
     val navController = rememberNavController()
     val navEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navEntry?.destination?.route ?: SOSRoutes.Home
+    val context = LocalContext.current
+    val logout = viewModel { LogoutViewModel() }
+    val result by logout.state.collectAsState()
+    val notices = remember { SnackbarHostState() }
+    LaunchedEffect(result) {
+        if (result == LogoutState.Idle || result == LogoutState.Pending) return@LaunchedEffect
+        if (result != LogoutState.Failed && currentRoute == SOSRoutes.Profile) {
+            navController.popBackStack(SOSRoutes.Home, false)
+        }
+        val message = when (result) {
+            LogoutState.LocalOnly -> R.string.profile_local_logout
+            LogoutState.Failed -> R.string.profile_logout_failed
+            else -> null
+        }
+        if (message != null) notices.showSnackbar(context.getString(message))
+        logout.consume()
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(notices) },
         containerColor = SOSColors.Background,
         bottomBar = {
             SOSBottomNavigation(
                 currentRoute = currentRoute,
                 onNavigate = { destination ->
                     navController.navigate(destination) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = currentRoute != SOSRoutes.Profile
+                        }
                         launchSingleTop = true
                         restoreState = true
                     }
@@ -103,6 +135,7 @@ fun SOSNavigation() {
         ) {
             composable(SOSRoutes.Home) {
                 HomeScreen(
+                    onOpenProfile = { navController.navigate(SOSRoutes.Profile) { launchSingleTop = true } },
                     onSearch = { navController.navigate(SOSRoutes.Search) },
                     onEmergency = { navController.navigate(SOSRoutes.Emergency) },
                     onOpenComponents = if (BuildConfig.DEBUG) {
@@ -121,13 +154,16 @@ fun SOSNavigation() {
             composable(SOSRoutes.Emergency) { EmergencyScreen() }
             composable(SOSRoutes.Map) { MapScreen() }
             composable(SOSRoutes.Favorites) {
-                val client = (LocalContext.current.applicationContext as SOSApplication).apiClient
-                val session by client.sessionManager.state.collectAsState()
-                if (session.canOpenFavorites()) {
+                PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) {
                     FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) })
+                }
+            }
+            composable(SOSRoutes.Profile) {
+                if (result == LogoutState.Pending) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
-                    AccountAccess(client, expired = session == SessionState.SessionExpired) {
-                        navController.popBackStack(SOSRoutes.Home, inclusive = false)
+                    PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) { client ->
+                        ProfileScreen(client, onBack = { navController.popBackStack() }, onLogout = { logout.logout(client) })
                     }
                 }
             }
@@ -139,6 +175,14 @@ fun SOSNavigation() {
             }
         }
     }
+}
+
+@Composable
+private fun PrivateDestination(onGuest: () -> Unit, content: @Composable (ApiClient) -> Unit) {
+    val client = (LocalContext.current.applicationContext as SOSApplication).apiClient
+    val session by client.sessionManager.state.collectAsState()
+    if (session.canOpenPrivateArea()) content(client)
+    else AccountAccess(client, expired = session == SessionState.SessionExpired, onGuest = onGuest)
 }
 
 @Composable

@@ -35,6 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +94,7 @@ private val demoResources = listOf(
     ) to Icons.Outlined.Handshake,
 )
 
+/** Keep onOpenProfile in the header when integrating search. Navigation handles guest access. */
 @Composable
 fun HomeScreen(
     onSearch: () -> Unit,
@@ -98,6 +102,7 @@ fun HomeScreen(
     onOpenComponents: (() -> Unit)?,
     onOpenNetworkDebug: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onOpenProfile: () -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     Column(
@@ -124,6 +129,7 @@ fun HomeScreen(
                 if (onOpenNetworkDebug != null) {
                     SOSIconButton(onOpenNetworkDebug, Icons.Outlined.Cloud, "Tester le backend (debug)")
                 }
+                SOSIconButton(onOpenProfile, Icons.Outlined.AccountCircle, stringResource(R.string.profile_title))
             }
 
             SOSCitySelector(cityName = "Témara")
