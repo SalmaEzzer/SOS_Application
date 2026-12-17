@@ -16,7 +16,16 @@ Avant de se partager les routes, consulter `docs/API.md` et `docs/openapi/sos-v1
 
 ## Ajouter une feature Android connectée
 
-La fondation commune se trouve sous `app/src/main/java/com/supmti/sos_application/core/network/`. Pour chaque feature, ajouter ses DTO dédiés et une interface Retrofit; réutiliser l'instance commune `SosApi`/client dans `SOSApplication.apiClient` plutôt que créer un OkHttp client concurrent. Les routes sont relatives à `/api/v1/`.
+Déclarez l'interface Retrofit et les DTO dans `features/<module>/data/`, avec des routes relatives à `/api/v1/` (sans barre initiale). Dans une Activity, créez le service du module une fois et transmettez-le au repository. Remplacez `MonModuleApi` par votre interface.
+
+```kotlin
+val client = (application as SOSApplication).apiClient
+val service = client.createService(MonModuleApi::class.java)
+```
+
+La fabrique utilise le même Retrofit et le même client OkHttp que `client.api`. Les appels publics fonctionnent en invité. Le service suit la connexion, le renouvellement et la déconnexion via la session commune. Un autre client authentifié risquerait de lancer des renouvellements concurrents. Laissez `client.authRepository` gérer la connexion et la déconnexion.
+
+Le client SOS accepte uniquement l'origine configurée (protocole, hôte et port), refuse les en-têtes `Host` personnalisés et ne suit aucune redirection. Utilisez des URL directes. MapLibre, les tuiles et les itinéraires externes doivent utiliser un client distinct ou une application externe, sans jeton SOS.
 
 ```kotlin
 data class ResourceSummaryDto(val id: String, val name: String)
