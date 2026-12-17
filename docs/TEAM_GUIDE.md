@@ -1,17 +1,16 @@
-# Guide d’équipe (6 personnes, niveaux débutants)
+# Guide d’équipe (5 membres, niveaux débutants)
 
 ## Répartition
 
-La répartition est indicative ; chaque fonctionnalité reste revue par une autre personne.
+Les missions principales sont attribuées à cinq membres; les changements partagés sont coordonnés par Salma et relus par un autre membre.
 
-| Domaine | Responsabilité |
-|---|---|
-| Android UI | Écrans Compose, navigation et thème partagé |
-| Android data | API cliente, DTO, repositories et erreurs réseau |
-| Android domaine | États, cas d’usage et coordination avec les contrats API |
-| Backend API | Contrôleurs, DTO HTTP et validation |
-| Backend métier/sécurité | Services, règles métier et Spring Security/JWT |
-| Données/intégration | Migrations, PostgreSQL, documentation et intégration transverse |
+| Membre | Branche | Responsabilité |
+|---|---|---|
+| 1 — SalmaEzzer | feature/auth-profile-integration | Auth Android, profil, favoris, paramètres, langues, fichiers communs et intégration |
+| 2 — Aya Elmouslih | feature/resources-search | Accueil, ressources, catégories, recherche et APIs publiques/Admin ressources |
+| 3 — Soufiane | feature/map-emergency | Carte, localisation, proximité, itinéraires, SOS et APIs urgences/localisation |
+| 4 — Aya Qasmi | feature/contributions | Propositions, signalements, suivi et APIs publiques/Admin contributions |
+| 5 — Narizki | feature/admin-dashboard | Dashboard, statistiques, utilisateurs et intégration Admin des autres modules |
 
 Avant de se partager les routes, consulter `docs/API.md` et `docs/openapi/sos-v1.yaml`. Le contrat est la source commune pour Android et Admin Web; il ne prouve pas qu'une route existe dans le backend. Confirmer son implémentation dans l'inventaire API et par un test avant de brancher une page dessus. Health, auth, refresh/logout et profil fonctionnent déjà. L'envoi réel des emails de réinitialisation attend la configuration d'un fournisseur.
 
@@ -92,3 +91,54 @@ Faire tourner les rôles pour partager les connaissances. Aucun module n’appar
 - Protéger les écrans par la route et vérifier les rôles auprès du backend; l'autorisation backend prévaut toujours sur l'état React.
 - Garder les données métier absentes des squelettes jusqu'à disponibilité d'API réelle. Tests UI/API avec fixtures explicitement synthétiques et tests serveur avec une base jetable.
 - Conserver le support `fr-MA` et `ar-MA`, RTL, navigation clavier, focus visible et cibles tactiles d'au moins 44 px pour les commandes web.
+
+## Phase 9 — Répartition opérationnelle
+
+Fiches détaillées : docs/team/MEMBER_01.md à MEMBER_05.md. Instructions ChatGPT : docs/team/CHATGPT_PROJECT_INSTRUCTIONS.md. Suivi : docs/team/PROGRESS.md. Audit sur main au commit 6425309 (PR #7). Les cinq branches prévues après fusion du guide sont feature/auth-profile-integration, feature/resources-search, feature/map-emergency, feature/contributions et feature/admin-dashboard; elles partiront de main à jour et ne sont pas encore créées.
+
+### État vérifié
+
+- Android Compose, Design System, navigation 5 onglets et galerie debug existent. HomeScreen utilise DemoResource locales; recherche, carte, urgences et favoris sont préparatoires; pas d'UI login/register finale, profil ou contributions.
+- Réseau Android Retrofit/OkHttp, SosApi, AuthRepository, session chiffrée et renouvellement existent; métier non branché.
+- Endpoints backend actifs : GET /api/v1/health; POST /api/v1/auth/register, login, refresh, logout, password-reset-requests, password-resets; GET/PATCH/DELETE /api/v1/users/me; PUT /api/v1/users/me/password; GET /api/v1/admin/session. Le fournisseur email reset n'est pas configuré. Les routes ressources, catégories, localisation, urgences, favoris, propositions, signalements et Admin métier sont au contrat uniquement.
+- Migrations V1–V8 et tables de fondation présentes, sans catalogue réel ni numéros d'urgence chargés.
+- Admin Web possède login, session mémoire, shell et états vides. Statistiques et pages métier ne sont pas connectées.
+
+La présence d'un test dans le dépôt ne signifie pas qu'il a été relancé pour la branche. Chaque PR doit indiquer les commandes et résultats réels.
+
+### Installation et démarrage
+
+Cloner le dépôt avec `git clone https://github.com/SalmaEzzer/SOS_Application.git`, puis installer Android Studio/SDK, les JDK nécessaires (Java 21 backend), Node.js 20.19+ ou 22.12+ et Docker Desktop. Les détails de versions sont dans docs/INSTALLATION.md.
+
+À la racine, vérifier si .env existe (PowerShell : Test-Path .env). S'il est absent, copier .env.example vers .env, puis configurer des valeurs locales et SOS_JWT_SECRET selon INSTALLATION.md. Ne jamais partager ni commiter le fichier ou un secret.
+
+Démarrer la base : docker compose up -d postgres; vérifier docker compose ps jusqu'à healthy. Depuis backend/, lancer .\mvnw.cmd test puis .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev". Vérifier http://localhost:8080/api/v1/health. Pour les tests d'intégration, utiliser uniquement la base temporaire documentée.
+
+Dans Android Studio ouvrir le dépôt, synchroniser Gradle, choisir la configuration app et démarrer un émulateur. Dans admin/, exécuter npm ci puis npm run dev; lancer avant PR npm test, npm run lint et npm run build. PostgreSQL s'arrête sans perte avec docker compose stop postgres; ne jamais utiliser down -v.
+
+### Git, branches et conflits
+
+Avant travail : git status --short --branch, git branch --show-current et git log -5 --oneline. Préserver tout changement inconnu dans .idea/. Après fusion de l'onboarding : git switch main; git pull --ff-only origin main; git switch -c feature/<branche attribuée>. Vérifier le nom de branche.
+
+Avant commit : git diff --check, git diff, git status; indexer les chemins explicitement, puis relire git diff --cached. Commits Conventional Commits; push uniquement de la branche personnelle et PR vers main. Pas de push direct sur main. En conflit, comprendre les deux modifications et consulter les propriétaires; ne pas résoudre en supprimant le travail de l'autre ni par git reset --hard.
+
+### Propriétaires des fichiers communs
+
+| Zone | Coordination | Prévention |
+|---|---|---|
+| Android core/navigation/SOSNavigation.kt | Membre 1, Salma | Changements de route coordonnés et revus |
+| Android core/ui/theme et components | Membre 1 | Réutiliser, extensions via PR commune |
+| Gradle et dépendances | Membre 1 | Pas de versions modifiées par branches concurrentes |
+| Android core/network | Membre 1 | Client/session communs; API métier dans features |
+| Backend SecurityConfig | Salma/intégration | Règles proposées par modules, tests d'accès requis |
+| OpenAPI et API.md | Salma consolide | Les propriétaires proposent leur domaine, édition coordonnée |
+| Flyway | Numéro attribué par Salma, contenu au module concerné | Une migration à la fois; aucun changement V1–V8 |
+| Admin routes, app shell, composants et client/session | Membre 5 coordonne, revue sécurité Salma | Code métier dans admin/src/features |
+
+V9 est réservée au membre 2 pour la migration additive fee_status du module ressources. FREE, PAID, PARTIALLY_FREE et UNKNOWN ne sont pas encore stockés en SQL; UNKNOWN signifie non renseigné/non confirmé. Salma coordonne et attribue les numéros de toutes les migrations suivantes. Une migration unique à la fois, additive, relue et testée sur PostgreSQL vierge; ne jamais toucher aux volumes locaux.
+
+M1 fournit les sessions et la base profil/favoris; M2 fournit ressources/catégories à M1, M3 et M5; M3 fournit localisation/urgences à M5; M4 fournit les APIs contributions/modération à M5. M5 peut construire le shell/états vides en parallèle et intègre ces APIs lorsqu'elles sont prêtes. M5 possède /admin/stats et /admin/users/** sous revue de sécurité de Salma. Le fournisseur cartographique sera validé par Salma avec M3 sans bloquer les autres tâches.
+
+### Sécurité
+
+Pas de secrets, .env, local.properties, .idea personnel, node_modules, dist, target, APK ou données personnelles dans une PR. Aucun jeton dans storage navigateur persistant ou dans les logs. Le backend vérifie le rôle ADMIN. Ressource publique = publiée et approuvée; contact d'urgence public = publié, approuvé, vérifié non expiré et source officielle active. Pas de numéro inventé. Ne supprimer ni migration appliquée ni volume PostgreSQL.
