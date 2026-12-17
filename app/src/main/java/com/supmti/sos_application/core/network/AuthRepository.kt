@@ -20,10 +20,15 @@ class AuthRepository(
         api.currentProfile()
     }
 
-    suspend fun refreshSession(): NetworkResult<SessionTokens> = withContext(Dispatchers.IO) {
+    suspend fun refreshSession(): NetworkResult<SessionTokens> {
+        val generation = sessions.generation()
         val current = sessions.currentTokens()
-            ?: return@withContext NetworkResult.Failure(NetworkError.SessionExpired)
-        when (val result = tokenRefresher.refresh(current.refreshToken)) {
+            ?: return NetworkResult.Failure(NetworkError.SessionExpired)
+        val result = withContext(Dispatchers.IO) {
+            tokenRefresher.refresh(current.refreshToken, generation)
+        }
+        if (generation != sessions.generation()) return NetworkResult.Failure(NetworkError.SessionExpired)
+        return when (result) {
             is RefreshOutcome.Updated -> NetworkResult.Success(result.tokens)
             RefreshOutcome.Expired -> NetworkResult.Failure(NetworkError.SessionExpired)
             is RefreshOutcome.TemporaryFailure -> NetworkResult.Failure(result.error)
@@ -31,8 +36,10 @@ class AuthRepository(
     }
 
     suspend fun logout(): NetworkResult<Unit> {
+        val generation = sessions.generation()
         val refreshToken = sessions.currentTokens()?.refreshToken
             ?: return NetworkResult.Success(Unit)
+        if (generation != sessions.generation()) return NetworkResult.Failure(NetworkError.SessionExpired)
         return try {
             val response = api.logout(RefreshRequest(refreshToken))
             if (response.isSuccessful) {
@@ -45,19 +52,20 @@ class AuthRepository(
         } catch (exception: Exception) {
             NetworkResult.Failure(ApiErrorMapper.fromThrowable(exception))
         } finally {
-            sessions.clearForLogout()
+            sessions.clearForLogout(generation)
         }
     }
 
     private suspend fun authenticate(
         authenticationRequest: Boolean = false,
         block: suspend () -> AuthSessionResponse,
-    ): NetworkResult<AuthSessionResponse> = when (val result = request(authenticationRequest, block)) {
-        is NetworkResult.Success -> {
-            sessions.save(result.value)
-            result
+    ): NetworkResult<AuthSessionResponse> {
+        val generation = sessions.generation()
+        val result = request(authenticationRequest, block)
+        if (result is NetworkResult.Success && !sessions.save(result.value, generation)) {
+            return NetworkResult.Failure(NetworkError.SessionExpired)
         }
-        is NetworkResult.Failure -> result
+        return result
     }
 
     private suspend fun <T> request(
