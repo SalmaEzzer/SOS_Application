@@ -96,7 +96,10 @@ class AuthFlowIntegrationTest {
         mvc.perform(get("/api/v1/health")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/admin/anything").header("Authorization", bearer(loggedIn.accessToken())))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/session").header("Authorization", bearer(loggedIn.accessToken())))
+                .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/anything")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/session")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer not-a-jwt"))
                 .andExpect(status().isUnauthorized());
 
@@ -108,6 +111,11 @@ class AuthFlowIntegrationTest {
 
         jdbc.update("insert into sos.user_roles(user_id,role_id) select ?,id from sos.roles where code='ADMIN'",
                 loggedIn.user().id());
+        mvc.perform(get("/api/v1/admin/session").header("Authorization", bearer(loggedIn.accessToken())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(loggedIn.user().id().toString()))
+                .andExpect(jsonPath("$.roles").isArray())
+                .andExpect(jsonPath("$.roles").value(org.hamcrest.Matchers.hasItem("ADMIN")));
         mvc.perform(get("/api/v1/admin/anything").header("Authorization", bearer(loggedIn.accessToken())))
                 .andExpect(status().isNotFound());
     }

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: SOS API
   version: 1.0.0
-  description: Health, authentification et profil personnel sont implémentés. Les opérations métier restent contractuelles et indisponibles. Aucun numéro d'urgence réel ou de démonstration n'est fourni.
+  description: Health, authentification, profil personnel et vérification de session ADMIN sont implémentés. Les opérations métier restent contractuelles et indisponibles. Aucun numéro d'urgence réel ou de démonstration n'est fourni.
 servers:
   - url: http://localhost:8080/api/v1
 security:
@@ -325,6 +325,15 @@ paths:
       x-required-roles: [USER, ADMIN]
       parameters: [{$ref: '#/components/parameters/ReportId'}]
       responses: {'200': {description: Signalement, content: {application/json: {schema: {$ref: '#/components/schemas/ReportView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /admin/session:
+    get:
+      x-implementation-status: implemented
+      operationId: getAdminSession
+      tags: [Admin]
+      summary: Vérifier l'identité et les rôles auprès du backend
+      description: Route de garde pour le dashboard; refusée par Spring Security sauf rôle ADMIN courant, lu depuis la base.
+      x-required-roles: [ADMIN]
+      responses: {'200': {description: Session admin autorisée, content: {application/json: {schema: {$ref: '#/components/schemas/AdminSession'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'} }
   /admin/stats:
     get:
       operationId: getAdminStats
@@ -770,4 +779,5 @@ components:
     AdminEmergencyPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminEmergencyContact'}}}}]}
     ProposalReviewRequest: {type: object, required: [decision, reason], properties: {decision: {type: string, enum: [IN_REVIEW, ACCEPTED, REJECTED]}, reason: {type: string, minLength: 1, maxLength: 2000}, expectedResourceVersion: {type: [integer, 'null'], minimum: 1}}}
     ReportReviewRequest: {type: object, required: [status], properties: {status: {type: string, enum: [IN_REVIEW, RESOLVED, DISMISSED]}, resolutionNote: {type: [string, 'null'], minLength: 1, maxLength: 2000}}, allOf: [{if: {properties: {status: {enum: [RESOLVED, DISMISSED]}}}, then: {required: [resolutionNote], properties: {resolutionNote: {type: string, minLength: 1, maxLength: 2000}}}}]}
+    AdminSession: {type: object, required: [userId, email, roles], properties: {userId: {$ref: '#/components/schemas/Uuid'}, email: {type: string, format: email}, roles: {type: array, items: {type: string, enum: [USER, ADMIN]}}}}
     AdminStats: {type: object, properties: {resourcesByStatus: {type: object, additionalProperties: {type: integer}}, pendingProposals: {type: integer}, openReports: {type: integer}, emergencyContactsToVerify: {type: integer}}}

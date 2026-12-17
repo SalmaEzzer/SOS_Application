@@ -7,7 +7,7 @@ Le dépôt est un monorepo composé de clients et services indépendants communi
 ```text
 Android (Compose → ViewModel/StateFlow → Repository → Retrofit/OkHttp → API REST)
                                                                   ↓
-Admin (future interface) → API REST Spring Boot → services métier
+Admin (React/TypeScript) → API REST Spring Boot → services métier
                                                    → Spring Data JPA → PostgreSQL
 ```
 
@@ -71,7 +71,7 @@ Flyway gère les migrations V1 à V8 dans `backend/src/main/resources/db/migrati
 
 ## Administration et données
 
-`admin/` est réservé à une interface future ; aucune technologie ou fonctionnalité admin n’est présumée. `database/` documente le modèle et les conventions. Les migrations exécutables sont dans `backend/src/main/resources/db/migration/` afin d'être incluses dans le JAR. Elles ne doivent contenir ni données personnelles ni faux répertoire de ressources.
+`admin/` contient la fondation React + TypeScript strict + Vite, React Router, Tailwind CSS, ESLint et Vitest. Les pages métier sont des squelettes sans statistiques, données fictives ni opérations simulées. Les jetons restent en mémoire, l'interface exige le rôle `ADMIN` confirmé par `GET /api/v1/admin/session`, et le backend reste l'autorité réelle sur chaque route. Le renouvellement est partagé entre requêtes et ne peut pas rétablir une session après déconnexion. La langue arabe applique `dir=rtl`; les API métier restent à réaliser. `database/` documente le modèle et les conventions. Les migrations exécutables sont dans `backend/src/main/resources/db/migration/` afin d'être incluses dans le JAR. Elles ne doivent contenir ni données personnelles ni faux répertoire de ressources.
 
 ## Échanges et erreurs
 

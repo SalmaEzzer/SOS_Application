@@ -64,6 +64,7 @@ Les valeurs de `sort` sont des champs d'API autorisés, jamais des noms de colon
 | `PATCH /api/v1/users/me` | USER/ADMIN | Modification du nom d'affichage, téléphone et locale implémentée. |
 | `PUT /api/v1/users/me/password` | USER/ADMIN | Vérifie le mot de passe courant, invalide resets et sessions. |
 | `DELETE /api/v1/users/me` | USER/ADMIN | Anonymisation transactionnelle avec conservation des références d'audit et révocation de session. |
+| `GET /api/v1/admin/session` | ADMIN | Implémenté pour confirmer l'identité admin côté web; réponse `{userId,email,roles}`. Refusé par Spring Security aux visiteurs et aux comptes USER. |
 
 ## Contrats futurs des modules métier
 
