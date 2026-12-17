@@ -9,3 +9,7 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+sos:
+  security:
+    jwt:
+      secret: ${SOS_JWT_SECRET:dGVzdC1vbmx5LWtleS1ub3QtZm9yLXByb2R1Y3Rpb24tMDAwMDAwMDAwMDA=}

@@ -30,6 +30,9 @@ server:
     include-message: never
     include-stacktrace: never
 sos:
+  security:
+    jwt:
+      secret: ${SOS_JWT_SECRET:}
   cors:
     allowed-origins: ${SOS_CORS_ALLOWED_ORIGINS:}
 management:
