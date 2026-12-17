@@ -76,14 +76,14 @@ cd backend
 .\mvnw.cmd package
 ```
 
-`mvnw.cmd` est le Maven Wrapper inclus au projet ; à sa première exécution il télécharge Maven 3.9.16. `test` compile le code et exécute les tests unitaires. `package` construit aussi le JAR dans `backend/target/`.
+`mvnw.cmd` est le Maven Wrapper versionné du projet; il installe Maven 3.9.16 au premier lancement. `test` compile le code et exécute les tests unitaires. `package` construit aussi le JAR dans `backend/target/`. Utilise Java 21; vérifie le JDK actif avec `mvn -version` si Maven ne démarre pas.
 
 ### Lancer l'API en développement
 
 Dans le dossier `backend`, lance :
 
 ```powershell
-.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
 Le profil `dev` active Swagger et les origines CORS de développement. Le backend lit le fichier `.env` à la racine pour se connecter à PostgreSQL. Vérifie l'API dans un deuxième terminal :
@@ -94,6 +94,15 @@ Invoke-RestMethod http://localhost:8080/api/v1/health
 
 La réponse attendue est `status: UP` et `service: sos-backend`. Swagger est disponible à <http://localhost:8080/swagger-ui/index.html> et OpenAPI à <http://localhost:8080/v3/api-docs>.
 
+Au premier démarrage, Flyway applique les migrations V2 à V7 après V1. Vérifie l'historique et la liste des tables depuis la racine du dépôt :
+
+```powershell
+docker compose exec -T postgres psql -U sos_app -d sos -c "SELECT version, description, success FROM sos.flyway_schema_history ORDER BY installed_rank;"
+docker compose exec -T postgres psql -U sos_app -d sos -c "SELECT tablename FROM pg_tables WHERE schemaname = 'sos' ORDER BY tablename;"
+```
+
+Les rôles `USER` et `ADMIN` sont les seules lignes de référence ajoutées. Les tables de régions, villes, catégories, ressources, services/contacts d'urgence, sources officielles, favoris, propositions et signalements commencent vides. Aucun numéro d'urgence n'est livré.
+
 Pour arrêter l'API, utilise `Ctrl+C` dans son terminal. Pour arrêter PostgreSQL sans supprimer les données : depuis la racine, lance `docker compose stop postgres`. Pour arrêter et retirer le conteneur en conservant le volume, utilise `docker compose down`. Ne lance pas `docker compose down -v` sauf si tu veux supprimer définitivement les données locales du volume.
 
 ### Profils et sécurité de configuration
@@ -102,7 +111,7 @@ Pour arrêter l'API, utilise `Ctrl+C` dans son terminal. Pour arrêter PostgreSQ
 - `test` : configuration isolée pour les tests, migration Flyway active.
 - `prod` : Swagger désactivé et messages d'erreur masqués. Fournir les paramètres DB/CORS par variables d'environnement et utiliser une base dédiée. Sans `SOS_CORS_ALLOWED_ORIGINS`, aucune origine navigateur n'est autorisée.
 
-Hibernate est configuré en `ddl-auto=validate` dans tous les profils. Flyway est la source de vérité du schéma ; V1 s'assure seulement que le schéma `sos` existe. Flyway ajoute sa propre table technique d'historique, mais aucune table métier n'est créée.
+Hibernate est configuré en `ddl-auto=validate` dans tous les profils. Flyway est la source de vérité du schéma; V1 crée le schéma `sos` et V2 à V7 créent les tables métier décrites dans [DATABASE.md](DATABASE.md). V7 préserve l'ancienne table d'exceptions horaires sous un nom legacy lors du passage aux tables normalisées. Flyway maintient également `sos.flyway_schema_history`. Les migrations déjà appliquées ne doivent pas être modifiées; toute évolution crée une nouvelle migration.
 
 ### Dépannage du backend
 
