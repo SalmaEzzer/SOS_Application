@@ -83,3 +83,12 @@ Faire tourner les rôles pour partager les connaissances. Aucun module n’appar
 - Ressource publique = publiée et approuvée. Un contact d'urgence public exige en plus vérification non expirée et source officielle active, vérifiées au moment de la lecture. Ne jamais ajouter de numéro, source ou ressource de démonstration aux données réelles.
 - Les transitions de statuts documentées comme proposées doivent être validées par la responsable avant l'implémentation. Chaque décision de modération/vérification écrit son historique dans la même transaction.
 - Les fonctionnalités d’urgence doivent être explicites sur leur fiabilité et leur couverture ; ne jamais laisser croire qu’un écran ou numéro non connecté est un service opérationnel.
+
+## Admin Web (`admin/`)
+
+- Installer avec `npm ci`, vérifier avec `npm run build`, `npm run lint` et `npm test`.
+- Respecter les dossiers `src/app`, `components`, `pages`, `features`, `services`, `hooks`, `types` et `utils`; placer les composants métier dans leur feature plutôt que dans les composants communs.
+- Ne stocker les access/refresh tokens ni dans `localStorage`, ni dans `sessionStorage`, ni dans IndexedDB; ne jamais journaliser identifiants secrets ou mots de passe.
+- Protéger les écrans par la route et vérifier les rôles auprès du backend; l'autorisation backend prévaut toujours sur l'état React.
+- Garder les données métier absentes des squelettes jusqu'à disponibilité d'API réelle. Tests UI/API avec fixtures explicitement synthétiques et tests serveur avec une base jetable.
+- Conserver le support `fr-MA` et `ar-MA`, RTL, navigation clavier, focus visible et cibles tactiles d'au moins 44 px pour les commandes web.

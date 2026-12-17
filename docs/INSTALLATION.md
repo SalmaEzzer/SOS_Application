@@ -2,7 +2,28 @@
 
 ## État du dépôt
 
-L'application Android (`app/`) et la fondation du backend (`backend/`) sont présentes. PostgreSQL se lance avec Docker Compose. L'administration reste un emplacement préparatoire. Aucune ressource SOS réelle ou donnée métier n'est fournie.
+L'application Android (`app/`), la fondation backend (`backend/`) et la fondation Admin React (`admin/`) sont présentes. PostgreSQL se lance avec Docker Compose. Les modules métier d'administration restent préparatoires. Aucune ressource SOS réelle ou donnée métier n'est fournie.
+
+## Admin Web
+
+Prérequis : Node.js 20.19+ (ou 22.12+) et npm. Ouvre un terminal dans `admin/` :
+
+```powershell
+npm ci
+npm run dev
+```
+
+`npm ci` installe exactement les versions du lockfile. `npm run dev` lance l'interface sur `http://localhost:5173` et relaie `/api/v1` vers le backend local sur le port 8080; démarre PostgreSQL et Spring Boot comme indiqué ci-dessous. La page de connexion n'accepte que les comptes auxquels le backend a confirmé le rôle ADMIN.
+
+Vérifications du frontend :
+
+```powershell
+npm run build
+npm run lint
+npm test
+```
+
+Pour une autre API en développement, copie `.env.example` vers `.env.local` dans `admin/` et renseigne `VITE_API_BASE_URL`. Les variables `VITE_*` sont publiques une fois intégrées au site : n'y place aucun secret, mot de passe ou jeton. En production, l'interface et l'API doivent utiliser HTTPS; configure une URL d'API HTTPS ou un proxy same-origin sécurisé. Ne déploie pas le serveur Vite comme serveur de production.
 
 ## Android
 

@@ -80,3 +80,10 @@ Ne pas coder ces règles au choix d'une seule personne : obtenir une décision d
 - Un refresh ne peut sauvegarder sa réponse que si la génération de session et le refresh token initial sont toujours ceux attendus. Une déconnexion ou expiration concurrente invalide la sauvegarde tardive.
 - L'URL release doit être définie comme propriété Gradle `SOS_API_BASE_URL_RELEASE` avec HTTPS, sinon la configuration release échoue. L'application vérifie aussi le schéma au démarrage.
 - Le diagnostic réseau est enregistré dans le graphe Compose uniquement lorsque `BuildConfig.DEBUG` est vrai.
+# Fondation Admin Web
+
+- L'interface d'administration est un client React + TypeScript strict, construit par Vite et stylé avec Tailwind CSS; React Router assure la navigation et Vitest les tests UI/service.
+- Les jetons d'accès et de renouvellement restent exclusivement en mémoire; pas de stockage persistant dans le navigateur. Le rôle est confirmé par `GET /api/v1/admin/session` et les autorisations sont toujours imposées côté serveur.
+- En production, la page et son API doivent utiliser HTTPS. En développement, Vite transmet `/api/v1` vers le backend local.
+- `fr-MA` est la langue initiale; `ar-MA` définit le sens RTL. L'interface ne présente aucune statistique, ressource ou opération simulée comme réelle.
+- Les pages métier restent des squelettes jusqu'aux endpoints fonctionnels; aucun compte ADMIN par défaut n'est créé. Suivre la procédure de création sécurisée du premier ADMIN documentée dans `INSTALLATION.md`.
