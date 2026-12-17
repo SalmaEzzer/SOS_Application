@@ -3,6 +3,13 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val debugApiBaseUrl = providers.gradleProperty("SOS_API_BASE_URL_DEBUG")
+    .getOrElse("http://10.0.2.2:8080/api/v1/")
+val releaseApiBaseUrl = providers.gradleProperty("SOS_API_BASE_URL_RELEASE").getOrElse("")
+require(releaseApiBaseUrl.startsWith("https://")) {
+    "SOS_API_BASE_URL_RELEASE doit être configurée avec une URL HTTPS pour compiler la release."
+}
+
 android {
     namespace = "com.supmti.sos_application"
     compileSdk {
@@ -20,7 +27,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"")
+        }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -54,8 +65,15 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
+    implementation(libs.gson)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.material)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
 }

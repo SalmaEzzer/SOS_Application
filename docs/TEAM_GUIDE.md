@@ -13,7 +13,43 @@ La répartition est indicative ; chaque fonctionnalité reste revue par une autr
 | Backend métier/sécurité | Services, règles métier et Spring Security/JWT |
 | Données/intégration | Migrations, PostgreSQL, documentation et intégration transverse |
 
-Avant de se partager les routes, consulter `docs/API.md` et `docs/openapi/sos-v1.yaml`. Le contrat est la source commune pour Android et Admin Web; il ne prouve pas qu'une route existe dans le backend. Confirmer son implémentation dans l'inventaire API et par un test avant de brancher une page dessus. Refresh/logout/reset restent à implémenter en phase 6 avec les tables de session et de jetons; l'envoi réel des emails attend la configuration d'un fournisseur.
+Avant de se partager les routes, consulter `docs/API.md` et `docs/openapi/sos-v1.yaml`. Le contrat est la source commune pour Android et Admin Web; il ne prouve pas qu'une route existe dans le backend. Confirmer son implémentation dans l'inventaire API et par un test avant de brancher une page dessus. Health, auth, refresh/logout et profil fonctionnent déjà. L'envoi réel des emails de réinitialisation attend la configuration d'un fournisseur.
+
+## Ajouter une feature Android connectée
+
+La fondation commune se trouve sous `app/src/main/java/com/supmti/sos_application/core/network/`. Pour chaque feature, ajouter ses DTO dédiés et une interface Retrofit; réutiliser l'instance commune `SosApi`/client dans `SOSApplication.apiClient` plutôt que créer un OkHttp client concurrent. Les routes sont relatives à `/api/v1/`.
+
+```kotlin
+data class ResourceSummaryDto(val id: String, val name: String)
+
+interface ResourceApi {
+    @GET("resources")
+    suspend fun listResources(@Query("page") page: Int = 0): ResourcePageDto
+}
+
+class ResourceRepository(private val api: ResourceApi) {
+    suspend fun list(page: Int) = api.listResources(page)
+}
+```
+
+Le repository traduit les exceptions avec `ApiErrorMapper` et retourne `NetworkResult<T>`; ne masque pas les erreurs et ne renvoie jamais les tokens ou données privées dans les messages. Un ViewModel appelle le repository dans `viewModelScope`, puis expose un `StateFlow<UiState<T>>` en lecture seule. L'écran Compose collecte cet état et affiche le chargement, le contenu, une erreur réseau, une erreur de validation ou un état session expirée avec les composants SOS existants.
+
+Exemple de flux attendu :
+
+```kotlin
+private val _state = MutableStateFlow<UiState<ResourcePageDto>>(UiState.Loading)
+val state: StateFlow<UiState<ResourcePageDto>> = _state.asStateFlow()
+
+fun load(page: Int) = viewModelScope.launch {
+    _state.value = UiState.Loading
+    _state.value = when (val result = repository.listResult(page)) {
+        is NetworkResult.Success -> UiState.Success(result.value)
+        is NetworkResult.Failure -> UiState.Error(result.error)
+    }
+}
+```
+
+Garder une seule interface/repository/ViewModel par fonctionnalité, valider les DTO face à OpenAPI et ajouter des tests unitaires sur le résultat et les erreurs. Pour les nouvelles routes authentifiées, le client ajoute le JWT automatiquement; ne transmettez pas le refresh token aux repositories métier.
 
 Faire tourner les rôles pour partager les connaissances. Aucun module n’appartient exclusivement à une personne.
 

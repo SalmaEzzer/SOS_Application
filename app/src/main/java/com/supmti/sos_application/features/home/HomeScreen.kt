@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.automirrored.outlined.Accessible
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -95,6 +96,7 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onEmergency: () -> Unit,
     onOpenComponents: (() -> Unit)?,
+    onOpenNetworkDebug: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var query by remember { mutableStateOf("") }
@@ -118,6 +120,9 @@ fun HomeScreen(
                 Text("SOS", modifier = Modifier.padding(start = SOSSpacing.Small).weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (onOpenComponents != null) {
                     SOSIconButton(onOpenComponents, Icons.Outlined.Widgets, "Catalogue des composants")
+                }
+                if (onOpenNetworkDebug != null) {
+                    SOSIconButton(onOpenNetworkDebug, Icons.Outlined.Cloud, "Tester le backend (debug)")
                 }
             }
 

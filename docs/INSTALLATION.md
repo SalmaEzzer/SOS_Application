@@ -25,6 +25,22 @@ En ligne de commande PowerShell, depuis la racine :
 
 La dernière commande demande un appareil ou émulateur connecté. L’APK debug se trouve après compilation dans `app/build/outputs/apk/debug/app-debug.apk`.
 
+### Tester la connexion au backend
+
+Le backend doit écouter sur le port 8080 et PostgreSQL doit être démarré selon les instructions ci-dessous. Pour l'émulateur Android standard, l'adresse de l'hôte est déjà configurée : `http://10.0.2.2:8080/api/v1/`. Lance le backend, démarre un AVD, puis ouvre l'application debug et touche l'icône nuage de la page d'accueil pour accéder au diagnostic réseau. Cet écran n'est disponible que dans les builds debug.
+
+Depuis cet écran, vérifie `GET /health`, inscris un compte de test avec une adresse dédiée et un mot de passe de test d'au moins 12 caractères, connecte-toi, charge le profil, renouvelle la session puis déconnecte-toi. N'utilise pas le compte ou le mot de passe d'une personne réelle. Après déconnexion, l'état doit redevenir « Invité ». Pour vérifier l'indisponibilité, arrête seulement le processus Spring Boot puis relance le test health : l'écran doit signaler l'absence de connexion et conserver la session si elle était active. Relance ensuite le backend. Ne supprime aucun volume Docker pour ces vérifications.
+
+Pour un appareil physique, le téléphone et l'ordinateur doivent être sur le même réseau local. Fournis l'adresse IPv4 privée de l'ordinateur, par exemple avec une propriété Gradle temporaire :
+
+```powershell
+.gradlew.bat :app:installDebug -PSOS_API_BASE_URL_DEBUG=http://192.168.1.25:8080/api/v1/
+```
+
+Remplace l'adresse d'exemple par l'adresse locale réelle et autorise le port 8080 dans le pare-feu du poste si nécessaire. La configuration debug refuse HTTP pour les hôtes publics. Pour une release, définis `SOS_API_BASE_URL_RELEASE=https://<hote-api>/api/v1/` dans la configuration locale Gradle; le build release échoue si la propriété est absente ou ne commence pas par HTTPS, et l'application vérifie aussi l'URL au démarrage. Ne place aucun secret dans les propriétés d'URL.
+
+Le diagnostic est une aide de développement, pas un écran final d'inscription/connexion. Les mots de passe ne sont pas conservés par le repository ou le stockage de session.
+
 ## Backend et PostgreSQL
 
 ### Prérequis
@@ -89,7 +105,7 @@ cd backend
 
 `mvnw.cmd` est le Maven Wrapper versionné du projet; il installe Maven 3.9.16 au premier lancement. `test` compile le code et exécute les tests unitaires. `package` construit aussi le JAR dans `backend/target/`. Utilise Java 21; vérifie le JDK actif avec `mvn -version` si Maven ne démarre pas.
 
-Les six tests d'intégration auth/postgreSQL sont activés à la demande contre une base **jetable en mémoire**. Dans un premier terminal, depuis n'importe quel dossier, démarre une base sans volume :
+Les neuf tests d'intégration auth/PostgreSQL sont activés à la demande contre une base **jetable en mémoire**. Dans un premier terminal, depuis n'importe quel dossier, démarre une base sans volume :
 
 ```powershell
 docker run --rm --name sos-auth-pg-test -e POSTGRES_DB=sos_auth_test -e POSTGRES_USER=sos_test -e POSTGRES_PASSWORD=auth-test-only -p 55432:5432 --tmpfs /var/lib/postgresql/data postgres:17-alpine
