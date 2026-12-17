@@ -52,7 +52,7 @@ class AccountViewModelTest {
         server.enqueue(success().build())
         model.submit(false, email, password)
         finish()
-        assertTrue(sessions.state.value.canOpenFavorites())
+        assertTrue(sessions.state.value.canOpenPrivateArea())
         assertEquals("/api/v1/auth/login", server.takeRequest().url.encodedPath)
     }
 
@@ -60,7 +60,7 @@ class AccountViewModelTest {
         server.enqueue(MockResponse.Builder().code(401).build())
         model.submit(false, email, password)
         assertEquals(R.string.auth_invalid, finish().message)
-        assertFalse(sessions.state.value.canOpenFavorites())
+        assertFalse(sessions.state.value.canOpenPrivateArea())
     }
 
     @Test fun offline() {
@@ -88,7 +88,7 @@ class AccountViewModelTest {
         server.enqueue(success(201).build())
         model.submit(true, email, password, confirmation = password)
         finish()
-        assertTrue(sessions.state.value.canOpenFavorites())
+        assertTrue(sessions.state.value.canOpenPrivateArea())
         assertEquals("/api/v1/auth/register", server.takeRequest().url.encodedPath)
     }
 
@@ -101,15 +101,15 @@ class AccountViewModelTest {
     }
 
     @Test fun guestCannotOpenFavorites() {
-        assertFalse(sessions.state.value.canOpenFavorites())
+        assertFalse(sessions.state.value.canOpenPrivateArea())
         assertEquals(0, server.requestCount)
     }
 
     @Test fun expiredSessionClosesPrivateAccess() {
         sessions.update(SessionManagerTest.TEST_TOKENS)
-        assertTrue(sessions.state.value.canOpenFavorites())
+        assertTrue(sessions.state.value.canOpenPrivateArea())
         sessions.expire()
-        assertFalse(sessions.state.value.canOpenFavorites())
+        assertFalse(sessions.state.value.canOpenPrivateArea())
     }
 
     @Test fun serviceUnavailable() {

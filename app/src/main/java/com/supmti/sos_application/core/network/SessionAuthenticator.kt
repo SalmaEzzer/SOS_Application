@@ -11,20 +11,30 @@ class SessionAuthenticator(
 ) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
+        val generation = request.tag(SessionBinding::class.java)?.generation ?: sessions.generation()
+        if (generation != sessions.generation()) return null
         if (request.url.encodedPath.contains("/auth/") || request.header("Authorization").isNullOrBlank()) {
             return null
         }
         if (responseCount(response) >= MAX_AUTH_ATTEMPTS) {
-            sessions.expire()
+            sessions.expire(generation)
             return null
         }
         val current = sessions.currentTokens() ?: return null
-        return when (val result = refresher.refresh(current.refreshToken)) {
-            is RefreshOutcome.Updated -> request.newBuilder()
+        if (generation != sessions.generation()) return null
+        // A concurrent refresh may have completed before this 401 arrived.
+        val result = if (request.header("Authorization") != "Bearer ${current.accessToken}") {
+            RefreshOutcome.Updated(current)
+        } else {
+            refresher.refresh(current.refreshToken, generation)
+        }
+        return when (result) {
+            is RefreshOutcome.Updated -> if (sessions.generation() != generation) null else request.newBuilder()
                 .header("Authorization", "Bearer ${result.tokens.accessToken}")
                 .build()
-            RefreshOutcome.Expired,
-            is RefreshOutcome.TemporaryFailure -> null
+            RefreshOutcome.Expired -> null
+            // Do not let a temporary refresh outage look like a definitive 401 to the caller.
+            is RefreshOutcome.TemporaryFailure -> throw java.io.IOException("Renouvellement temporairement indisponible")
         }
     }
 
