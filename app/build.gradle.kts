@@ -6,8 +6,20 @@ plugins {
 val debugApiBaseUrl = providers.gradleProperty("SOS_API_BASE_URL_DEBUG")
     .getOrElse("http://10.0.2.2:8080/api/v1/")
 val releaseApiBaseUrl = providers.gradleProperty("SOS_API_BASE_URL_RELEASE").getOrElse("")
-require(releaseApiBaseUrl.startsWith("https://")) {
-    "SOS_API_BASE_URL_RELEASE doit être configurée avec une URL HTTPS pour compiler la release."
+val validateReleaseApiBaseUrl = tasks.register("validateReleaseApiBaseUrl") {
+    inputs.property("releaseApiBaseUrl", releaseApiBaseUrl)
+    doLast {
+        val configuredReleaseUrl = inputs.properties["releaseApiBaseUrl"] as String
+        check(configuredReleaseUrl.startsWith("https://")) {
+            "SOS_API_BASE_URL_RELEASE doit être configurée avec une URL HTTPS pour compiler la release."
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preReleaseBuild") {
+        dependsOn(validateReleaseApiBaseUrl)
+    }
 }
 
 android {
