@@ -1,6 +1,6 @@
 # Backend SOS
 
-API REST Java 21 / Spring Boot 4.2.0, persistance PostgreSQL et migrations Flyway. Le projet expose uniquement `GET /api/v1/health` à ce stade. L'authentification JWT et les fonctions métier ne sont pas implémentées.
+API REST Java 21 / Spring Boot 4.2.0, persistance PostgreSQL et migrations Flyway. Health, l'inscription/connexion/renouvellement/déconnexion et le profil personnel sont implémentés. Les modules métier restent à développer.
 
 Voir [`../docs/INSTALLATION.md`](../docs/INSTALLATION.md) pour démarrer PostgreSQL et Spring Boot. Lancer les commandes Maven depuis ce dossier avec `.\mvnw.cmd` sous Windows ou `./mvnw` sous macOS/Linux.
 

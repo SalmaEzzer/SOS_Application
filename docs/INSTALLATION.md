@@ -32,6 +32,7 @@ La dernière commande demande un appareil ou émulateur connecté. L’APK debug
 - JDK 21. Vérifier la version utilisée par Maven avec `mvn -version` ; la ligne `Java version` doit indiquer 21. Le backend contient Maven Wrapper, donc Maven n'a pas besoin d'être installé pour la suite.
 - Docker Desktop avec le moteur Linux démarré. Vérifier avec `docker info` et `docker compose version`.
 - Git pour récupérer le dépôt.
+- Une clé JWT locale en Base64 d'au moins 32 octets; elle est obligatoire pour démarrer le backend.
 
 ### Préparer la configuration locale
 
@@ -48,6 +49,16 @@ Copy-Item .env.example .env
 ```
 
 Si elle répond `True`, garde le fichier existant et ne relance pas `Copy-Item`. Ouvre `.env` et remplace la valeur exemple de `POSTGRES_PASSWORD` par un mot de passe local fort. Ce fichier est ignoré par Git. Ne partage pas son contenu et ne mets jamais de secret dans `.env.example`.
+
+Génère une clé JWT locale dans PowerShell :
+
+```powershell
+$jwtBytes = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+$jwtSecret = [Convert]::ToBase64String($jwtBytes)
+$jwtSecret
+```
+
+Copie la valeur affichée dans la variable `SOS_JWT_SECRET` du fichier `.env` local. Ne la colle pas dans un ticket, un chat, Git ou `.env.example`. L'application refuse de démarrer si la variable est vide, invalide ou trop courte.
 
 ### Démarrer PostgreSQL
 
@@ -78,6 +89,20 @@ cd backend
 
 `mvnw.cmd` est le Maven Wrapper versionné du projet; il installe Maven 3.9.16 au premier lancement. `test` compile le code et exécute les tests unitaires. `package` construit aussi le JAR dans `backend/target/`. Utilise Java 21; vérifie le JDK actif avec `mvn -version` si Maven ne démarre pas.
 
+Les six tests d'intégration auth/postgreSQL sont activés à la demande contre une base **jetable en mémoire**. Dans un premier terminal, depuis n'importe quel dossier, démarre une base sans volume :
+
+```powershell
+docker run --rm --name sos-auth-pg-test -e POSTGRES_DB=sos_auth_test -e POSTGRES_USER=sos_test -e POSTGRES_PASSWORD=auth-test-only -p 55432:5432 --tmpfs /var/lib/postgresql/data postgres:17-alpine
+```
+
+Dans un deuxième terminal, depuis `backend`, exécute :
+
+```powershell
+.\mvnw.cmd test "-Dsos.integration=true"
+```
+
+Flyway applique V1 à V8 sur cette base vierge et Hibernate vérifie le mapping. Après le test, `Ctrl+C` dans le terminal Docker arrête et supprime le conteneur jetable et ses données en mémoire. Cette procédure n'utilise pas le volume persistant `sos-postgres-data` du projet.
+
 ### Lancer l'API en développement
 
 Dans le dossier `backend`, lance :
@@ -94,7 +119,7 @@ Invoke-RestMethod http://localhost:8080/api/v1/health
 
 La réponse attendue est `status: UP` et `service: sos-backend`. Swagger est disponible à <http://localhost:8080/swagger-ui/index.html> et OpenAPI à <http://localhost:8080/v3/api-docs>.
 
-Au premier démarrage, Flyway applique les migrations V2 à V7 après V1. Vérifie l'historique et la liste des tables depuis la racine du dépôt :
+Au premier démarrage, Flyway applique les migrations V2 à V8 après V1. Vérifie l'historique et la liste des tables depuis la racine du dépôt :
 
 ```powershell
 docker compose exec -T postgres psql -U sos_app -d sos -c "SELECT version, description, success FROM sos.flyway_schema_history ORDER BY installed_rank;"
@@ -111,7 +136,9 @@ Pour arrêter l'API, utilise `Ctrl+C` dans son terminal. Pour arrêter PostgreSQ
 - `test` : configuration isolée pour les tests, migration Flyway active.
 - `prod` : Swagger désactivé et messages d'erreur masqués. Fournir les paramètres DB/CORS par variables d'environnement et utiliser une base dédiée. Sans `SOS_CORS_ALLOWED_ORIGINS`, aucune origine navigateur n'est autorisée.
 
-Hibernate est configuré en `ddl-auto=validate` dans tous les profils. Flyway est la source de vérité du schéma; V1 crée le schéma `sos` et V2 à V7 créent les tables métier décrites dans [DATABASE.md](DATABASE.md). V7 préserve l'ancienne table d'exceptions horaires sous un nom legacy lors du passage aux tables normalisées. Flyway maintient également `sos.flyway_schema_history`. Les migrations déjà appliquées ne doivent pas être modifiées; toute évolution crée une nouvelle migration.
+La clé HMAC de JWT est lue depuis `SOS_JWT_SECRET` et ne doit pas être ajoutée à une image, un fichier versionné ou une capture. Les mots de passe sont hachés par BCrypt (coût 12). Les sessions durent au plus 30 jours; les refresh tokens sont rotatifs et hashés. Le fournisseur email n'est pas configuré : la demande de reset renvoie `503` sans révéler si le compte existe.
+
+Hibernate est configuré en `ddl-auto=validate` dans tous les profils. Flyway est la source de vérité du schéma; V1 crée le schéma `sos`, V2 à V7 créent les tables métier et V8 les sessions et jetons décrits dans [DATABASE.md](DATABASE.md). V7 préserve l'ancienne table d'exceptions horaires sous un nom legacy lors du passage aux tables normalisées. Flyway maintient également `sos.flyway_schema_history`. Les migrations déjà appliquées ne doivent pas être modifiées; toute évolution crée une nouvelle migration.
 
 ### Dépannage du backend
 
@@ -119,7 +146,27 @@ Hibernate est configuré en `ddl-auto=validate` dans tous les profils. Flyway es
 - Port `5432` déjà utilisé : arrêter le service PostgreSQL local ou changer `POSTGRES_PORT` dans `.env` (et conserver la même valeur pour l'URL `DB_URL` si elle est configurée).
 - Échec d'authentification PostgreSQL après modification du mot de passe : un volume existant conserve l'ancien mot de passe. Pour repartir à zéro, sauvegarde d'abord les données ; la suppression du volume est destructive.
 - `mvnw.cmd` ne trouve pas Java : installer un JDK 21 et définir `JAVA_HOME` vers ce JDK.
-- Les endpoints métier et l'authentification JWT ne sont pas encore implémentés. Toutes les routes non explicitement publiques sont refusées.
+- Les endpoints métier ressources, urgences, favoris, contributions et administration restent à implémenter. Toutes les routes non explicitement publiques ou autorisées aux rôles sont refusées.
+- `SOS_JWT_SECRET` manquant : générer une clé Base64 locale comme indiqué plus haut et renseigner `.env`.
+- Les compteurs de tentative de connexion sont en mémoire; ils ne sont pas partagés entre plusieurs instances backend.
+
+### Créer le premier administrateur
+
+Il n'existe aucun compte ni mot de passe administrateur par défaut. Inscris d'abord le compte concerné avec `POST /api/v1/auth/register`, puis, depuis une session PostgreSQL d'administration, ajoute le rôle `ADMIN` au compte actif voulu (en remplaçant l'adresse) :
+
+```sql
+BEGIN;
+INSERT INTO sos.user_roles (user_id, role_id)
+SELECT u.id, r.id
+FROM sos.users u CROSS JOIN sos.roles r
+WHERE lower(u.email) = lower('administratrice@example.com')
+  AND u.status = 'ACTIVE'
+  AND r.code = 'ADMIN'
+ON CONFLICT DO NOTHING;
+COMMIT;
+```
+
+Vérifie l'adresse et le statut avant d'exécuter. L'attribution directe est réservée à l'opérateur PostgreSQL autorisé; aucune route publique ne permet de choisir `ADMIN`. Le compte devra se reconnecter pour recevoir les permissions actualisées.
 
 ## Dépannage
 

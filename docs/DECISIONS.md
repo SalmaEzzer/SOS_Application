@@ -8,7 +8,7 @@ Les éléments marqués **validés** sont des exigences de la responsable du pro
 |---|---|
 | Consultation | Le catalogue publié est consultable sans compte. Le visiteur est anonyme et n'est pas un rôle stocké. |
 | Compte | Compte obligatoire pour les favoris, propositions de ressources et signalements d'erreurs. Courriel et mot de passe sont requis; seul le hash du mot de passe est stocké. |
-| Rôles | Deux rôles persistants : `USER` et `ADMIN`. Ce sont des données de référence insérées par V2; aucun compte administrateur n'est précréé et aucun JWT n'est implémenté. |
+| Rôles | Deux rôles persistants : `USER` et `ADMIN`, insérés par V2. L'inscription publique attribue uniquement `USER`; aucun compte administrateur ni mot de passe par défaut n'est précréé. |
 | Anonymisation | Anonymiser les identifiants de connexion d'un utilisateur tout en conservant les références d'audit et contributions modérées. |
 | Contributions | Les propositions sont modérées avant publication; un signalement ne modifie pas seul la ressource. |
 | Langues | Français et arabe; codes locaux utilisés dans les traductions : `fr-MA`, `ar-MA`. |
@@ -16,7 +16,7 @@ Les éléments marqués **validés** sont des exigences de la responsable du pro
 | Urgence | Contacts d'urgence issus exclusivement de sources officielles vérifiées; aucun numéro n'est inclus dans les migrations. |
 | Administration | Dashboard web séparé de l'application mobile et du backend commun; dossier `admin/` reste réservé. |
 | PostgreSQL | PostgreSQL via Docker Compose et Flyway. V1 est conservée; Hibernate est en `ddl-auto=validate`. |
-| API v1 | Le contrat cible est défini sous `/api/v1`; seules les routes listées comme « implémentées » dans `API.md` sont réputées disponibles. À cette phase, seule health est implémentée. |
+| API v1 | Le contrat cible est défini sous `/api/v1`; seules les routes listées comme « implémentées » dans `API.md` sont réputées disponibles. Phase 6 fournit health, authentification et profil personnel; les modules métier restent futurs. |
 | Pagination API | `page` indexé depuis zéro, défaut 0; `size` défaut 20, borné à 50; enveloppe `content` + métadonnées stables; tri explicitement autorisé par route. |
 | Locale API | `Accept-Language`/`locale` accepte `fr-MA` et `ar-MA`; fallback de lecture français. Le choix du fallback est retenu pour le contrat, la complétude bilingue à la publication reste à décider. |
 | API publique | Routes publiques uniquement pour lecture des contenus publiés; détail non public renvoyé comme 404. Favoris et contributions exigent un compte; la propriété est contrôlée côté service. |
@@ -24,11 +24,20 @@ Les éléments marqués **validés** sont des exigences de la responsable du pro
 | Contacts d'urgence publics | La sortie publique exige état publié, modération approuvée, vérification `VERIFIED`, échéance future et source officielle active; ces conditions sont contrôlées à chaque requête, pas uniquement au moment de la publication. |
 | Access Token | JWT d'accès valable 15 minutes. |
 | Refresh Token | Opaque, aléatoire, valable 7 jours; le serveur stocke son hash uniquement et le fait tourner à chaque renouvellement. La réutilisation d'un jeton révoqué déclenche la révocation de la famille/session. |
-| Révocation des sessions | Déconnexion, anonymisation et changement/réinitialisation sensible du mot de passe révoquent les sessions correspondantes. Les V1–V7 n'ont pas les tables nécessaires; elles seront ajoutées en migration de phase 6. |
-| Reset mot de passe | Jeton temporaire à usage unique; hash uniquement en base; réponse générique anti-énumération. Sans fournisseur d'email, pas de faux succès ni d'affirmation d'envoi. |
+| Session absolue | Une session expire au plus tard après 30 jours; chaque refresh dure au plus 7 jours et jamais au-delà de l'échéance absolue. |
+| Révocation des sessions | Chaque access JWT porte un `sid`; le backend consulte son état et celui du compte à chaque requête. Déconnexion, anonymisation et changement/réinitialisation de mot de passe révoquent immédiatement les sessions et jetons. |
+| Reset mot de passe | Jeton de 30 minutes à usage unique; hash uniquement en base; changement réussi invalide tous les resets et sessions. Sans fournisseur email, l'endpoint renvoie `503` uniforme et ne simule aucun envoi. |
+| Clé JWT | HMAC HS256; clé Base64 d'au moins 32 octets fournie par `SOS_JWT_SECRET` hors dépôt. L'application échoue au démarrage si elle est absente ou trop courte. |
+| Limitation connexion | Huit échecs par fenêtre de 15 minutes par compte et par adresse IP. Compteurs en mémoire, donc protection locale au processus; le déploiement multi-instance demandera un stockage partagé. |
 | Gratuité ressources | Valeurs futures `FREE`, `PAID`, `PARTIALLY_FREE`, `UNKNOWN`; `UNKNOWN` = non renseignée/non confirmée. Filtre à correspondance exacte, `UNKNOWN` jamais assimilé à `FREE`. Migration additive future du module `resource`; aucune migration actuelle ne change. |
 
 ## Choix de conception appliqués
+
+Phase 6 applique les règles de sécurité suivantes : BCrypt (coût 12), JWT HS256 `15 min`, refresh opaque hashé `7 jours` au plus, durée absolue de session `30 jours`, rotation à usage unique et contrôle de session en base sur chaque requête. La clé `SOS_JWT_SECRET` est fournie hors dépôt en Base64, au minimum 32 octets. Un compte désactivé est refusé même si son JWT n'a pas expiré. La déconnexion invalide immédiatement le `sid`; le changement/reset du mot de passe et l'anonymisation révoquent les sessions.
+
+La limitation de connexion est dans le processus : maximum huit échecs sur 15 minutes par compte/adresse et adresse IP. Elle protège un déploiement unique; pour plusieurs instances, remplacer le stockage mémoire par un compteur partagé avant mise en production. L'email reset demeure indisponible jusqu'à la configuration d'un fournisseur réel; les requêtes donnent une `503` uniforme.
+
+Le premier `ADMIN` se crée en promouvant explicitement par SQL un compte créé via inscription publique, depuis une connexion d'administration PostgreSQL sécurisée. Aucun compte ou secret prédéfini n'est livré. Les rôles USER et ADMIN restent tous deux attribués au compte promu.
 
 | Sujet | Choix appliqué | Conséquence |
 |---|---|---|

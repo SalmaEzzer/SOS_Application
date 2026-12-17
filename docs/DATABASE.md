@@ -2,9 +2,9 @@
 
 ## État implémenté
 
-PostgreSQL est la source de vérité et n'est accessible qu'au backend. La migration V1 existante est préservée. Les migrations V2 à V7 créent le schéma relationnel ci-dessous. Elles ne chargent aucune région, ville, catégorie, ressource, source de vérification ni numéro d'urgence. Les seules lignes de référence insérées sont les deux rôles convenus `USER` et `ADMIN`.
+PostgreSQL est la source de vérité et n'est accessible qu'au backend. La migration V1 existante est préservée. Les migrations V2 à V8 créent le schéma relationnel ci-dessous. Elles ne chargent aucune région, ville, catégorie, ressource, source de vérification ni numéro d'urgence. Les seules lignes de référence insérées sont les deux rôles convenus `USER` et `ADMIN`.
 
-Les tables et contraintes sont exécutées par Flyway depuis `backend/src/main/resources/db/migration/`. Les entités JPA, repositories et endpoints métier ne sont pas encore implémentés. La base permet de les construire; elle ne rend pas encore ces parcours opérationnels.
+Les tables et contraintes sont exécutées par Flyway depuis `backend/src/main/resources/db/migration/`. Les entités JPA `User`, `Role` et sessions, leurs repositories ainsi que les parcours d'authentification sont implémentés. Les entités et endpoints métier des ressources, urgences et contributions restent à développer.
 
 ## Conventions
 
@@ -80,6 +80,16 @@ Le backend devra refuser l'affichage et l'appel d'un contact dont la vérificati
 
 Les statuts de contribution sont distincts du statut de publication de l'objet cible. Une proposition acceptée ne doit être appliquée qu'après contrôle de concurrence et validation/modération par l'API. Un signalement ne modifie jamais directement l'information visée.
 
+### V8 — sessions et jetons d'authentification
+
+| Table | Contenu et règles principales |
+|---|---|
+| `user_sessions` | Session liée à un utilisateur; créée avec expiration absolue maximale à 30 jours. `revoked_at` et `revocation_reason` sont cohérents et la session n'est jamais supprimée lors d'une déconnexion. |
+| `refresh_tokens` | Une ligne par refresh émis; `token_hash` SHA-256 hexadécimal unique, jamais la valeur opaque. `used_at` conserve la preuve d'utilisation pour détecter le replay; `revoked_at` marque la révocation de famille. Chaque jeton expire au plus tard 7 jours après émission et pas après la session. |
+| `password_reset_tokens` | Jeton associé à l'utilisateur, seul le hash SHA-256 est stocké; expiration à 30 minutes et `used_at` garantit l'usage unique. Un succès invalide également les autres demandes ouvertes. |
+
+Les trois tables utilisent UUID, dates UTC, contraintes de cohérence et index d'accès par utilisateur/session/échéance. Le nettoyage physique des jetons expirés n'est pas encore automatisé : une future tâche de rétention devra garder les empreintes consommées assez longtemps pour détecter la réutilisation et préserver les données d'audit requises. Aucune migration V1–V7 n'a été modifiée.
+
 ## Relations principales
 
 - Une région contient plusieurs villes; une ville appartient à une seule région.
@@ -89,13 +99,14 @@ Les statuts de contribution sont distincts du statut de publication de l'objet c
 - Un service d'urgence possède plusieurs contacts, chaque contact couvrant une région et éventuellement une ville de cette même région.
 - Chaque contrôle d'un numéro d'urgence référence une source officielle enregistrée.
 - Un utilisateur peut posséder les rôles qui lui ont été attribués, enregistrer plusieurs favoris et soumettre plusieurs propositions/signalements.
+- Un utilisateur possède plusieurs sessions; chaque session conserve les hashes des refresh tokens émis successivement. Un reset réussi consomme aussi les autres jetons reset encore actifs de cet utilisateur.
 - Les références historiques vers les utilisateurs sont conservées pour audit; l'anonymisation évite la suppression physique du compte.
 
 ## Index et intégrité
 
 Les migrations ajoutent des index sur région/ville active, hiérarchie et ordre de catégorie, ville/statut de publication, catégorie/ressource, contacts et horaires par ressource, contrôles et versions chronologiques, file de modération, file de signalements, favoris inversés et historiques. Les index partiels ciblent les entrées publiées ou les cibles présentes. Les clés étrangères nécessaires aux jointures et suppressions sont indexées par des index explicites quand la charge de recherche le demande.
 
-Les contraintes couvrent les locales, statuts, identifiants non blancs, unicités, coordonnées, intervalles horaires, cible unique d'un signalement, cohérence région/ville, et cohérence entre opération/cible d'une proposition. Aucun FK ne supprime en cascade les données de contribution ou d'audit.
+Les contraintes couvrent les locales, statuts, identifiants non blancs, unicités, coordonnées, intervalles horaires, cible unique d'un signalement, cohérence région/ville, cohérence entre opération/cible d'une proposition, expiration et usage des jetons. Aucun FK ne supprime en cascade les données de contribution, session ou audit.
 
 ## Historique et conservation
 
@@ -109,7 +120,7 @@ V2 insère uniquement les lignes de référence `USER` et `ADMIN`. Les régions,
 
 ## Prochaines migrations
 
-V1 est préservée. Les migrations actuelles sont V2 identité/géographie/catégories, V3 ressources et horaires, V4 services et contacts d'urgence, V5 favoris/propositions/signalements, V6 historique de vérification des contacts de ressources, et V7 intégrité des horaires exceptionnels et protection append-only des historiques. V7 renomme l'ancienne table d'exceptions pour la conserver et migre ses éventuelles lignes vers le modèle normalisé. Les futures évolutions doivent être additives; ne jamais modifier une migration déjà appliquée sur une branche partagée. Hibernate reste en `ddl-auto=validate`.
+V1 est préservée. V2–V7 couvrent l'identité, les données géographiques/métier et l'intégrité historique; V8 ajoute les sessions et jetons d'authentification. Les futures évolutions doivent être additives; ne jamais modifier une migration déjà appliquée sur une branche partagée. Hibernate reste en `ddl-auto=validate`. La future migration `fee_status` appartient au module ressources et n'est pas incluse.
 
 ## Contrats encore nécessaires
 

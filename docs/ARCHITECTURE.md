@@ -11,7 +11,7 @@ Admin (future interface) → API REST Spring Boot → services métier
                                                    → Spring Data JPA → PostgreSQL
 ```
 
-L’authentification cible des jetons JWT via Spring Security. Les modalités de durée, renouvellement, révocation et stockage des jetons doivent être arrêtées avant l’implémentation de l’authentification.
+L'authentification utilise Spring Security et des access tokens JWT liés à des sessions vérifiées en base à chaque requête. Les décisions de durée, rotation, stockage hashé et révocation sont fixées dans `DECISIONS.md`.
 
 ## Android (`app/`)
 
@@ -42,14 +42,14 @@ favorite/ proposal/ report/ notification/
   controller/ service/ repository/ entity/ dto/
 ```
 
-Chaque fonctionnalité ne prend que les couches dont elle a besoin. Les contrôleurs valident/convertissent les entrées et délèguent au service. Les services portent les cas d'usage et transactions. Les repositories accèdent à la persistance ; les entités JPA ne sont jamais exposées directement dans les réponses. Les DTO HTTP restent distincts. Les packages métier sont préparés mais vides ; aucun workflow JWT ou métier n'est encore implémenté.
+Chaque fonctionnalité ne prend que les couches dont elle a besoin. Les contrôleurs valident/convertissent les entrées et délèguent au service. Les services portent les cas d'usage et transactions. Les repositories accèdent à la persistance ; les entités JPA ne sont jamais exposées directement dans les réponses. Les DTO HTTP restent distincts. `auth` et le profil `user` sont implémentés; les packages des fonctionnalités métier restent préparatoires.
 
 Responsabilités prévues (à préciser avec les cas d'usage avant d'implémenter) :
 
 | Package | Responsabilité prévue |
 |---|---|
-| `auth` | Connexion et cycle de vie JWT, après validation du flux et de la politique de sécurité. |
-| `user` | Comptes, profil, rôles et préférences utilisateur. |
+| `auth` | Inscription/connexion, JWT, sessions, rotation/révocation des refresh tokens et interface d'envoi des resets. |
+| `user` | Entités User/Role, profil courant, changement de mot de passe et anonymisation. |
 | `resource` | Répertoire des services d'assistance et informations de vérification. |
 | `category` | Catégories et libellés français/arabe. |
 | `location` | Communes/coordonnées de la région Rabat-Salé-Kénitra et filtres géographiques. |
@@ -61,9 +61,9 @@ Responsabilités prévues (à préciser avec les cas d'usage avant d'implémente
 
 `config` assemble les paramètres d'environnement, CORS et OpenAPI ; `security` porte les règles HTTP et accueillera ensuite JWT ; `common` contient les types HTTP partagés (`ApiError`, `PageResponse<T>`, `PageMetadata`, locales supportées) ; `exception` traduit les erreurs en réponses HTTP communes. Ces packages ne remplacent pas les couches de chaque fonctionnalité. Les DTO OpenAPI et contrats machine-readable résident dans `docs/openapi/`; les DTO des requêtes/réponses de chaque fonctionnalité seront définis dans son package `dto/`. Les entités JPA ne sont jamais partagées avec les clients.
 
-L'API autorise publiquement uniquement `GET /api/v1/health` et, en profil `dev`, Swagger. Les autres routes sont refusées par défaut. CORS utilise une liste d'origines configurable ; les valeurs de développement ne doivent pas être reprises en production sans validation.
+L'API autorise explicitement health, les routes publiques d'authentification et les lectures publiques prévues. Les routes `/users/me`, favoris et contributions exigent `USER` ou `ADMIN`; `/admin/**` exige `ADMIN`. Toute autre route est refusée par défaut. CORS utilise une liste d'origines configurable ; les valeurs de développement ne doivent pas être reprises en production sans validation.
 
-Flyway gère les migrations dans `backend/src/main/resources/db/migration/`. Hibernate utilise `ddl-auto=validate` : il validera les entités lorsqu'elles existeront, sans créer ni modifier le schéma. V1 à V7 définissent 33 tables applicatives dans `sos` (identité, géographie, catégories, ressources, vérifications, urgences, favoris, propositions et signalements), sans données métier initiales; les rôles USER/ADMIN sont les seules lignes de référence. La structure actuelle et ses contraintes sont décrites dans [DATABASE.md](DATABASE.md). Les endpoints métier demeurent non implémentés; seul health fonctionne. Ne pas modifier les migrations déjà partagées, toute évolution exige une migration additive.
+Flyway gère les migrations V1 à V8 dans `backend/src/main/resources/db/migration/`. Hibernate utilise `ddl-auto=validate`. V1 à V7 définissent les tables métier existantes; V8 ajoute sessions, refresh tokens et reset tokens. Aucun contenu métier ni numéro d'urgence n'est chargé. La structure est décrite dans [DATABASE.md](DATABASE.md). L'authentification est opérationnelle; les endpoints de catalogue, localisation, urgences, contributions et admin demeurent contractuels.
 
 ## Administration et données
 

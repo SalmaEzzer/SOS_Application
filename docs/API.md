@@ -1,18 +1,18 @@
 # Contrat API SOS v1
 
-Ce document et [OpenAPI](openapi/sos-v1.yaml) définissent le contrat cible. **Seul `GET /api/v1/health` est actuellement implémenté.** Toutes les autres routes ci-dessous sont spécifiées pour les clients Android et Admin Web, mais restent à développer. La sécurité actuelle refuse les autres routes. Les DTO décrits ici ne signifient pas que les parcours métier existent.
+Ce document et [OpenAPI](openapi/sos-v1.yaml) définissent le contrat. `GET /api/v1/health`, les parcours d'authentification listés ci-dessous et le profil `/api/v1/users/me` sont implémentés. Les endpoints des ressources, catégories, localisation, urgences, favoris, contributions et administration restent contractuels et ne sont pas disponibles tant que leurs modules ne sont pas développés.
 
 ## Conventions communes
 
 - Base : `/api/v1`; JSON UTF-8; clés JSON `camelCase`; chemins en minuscules/pluriel. UUID en chaînes canoniques, conformes aux clés `UUID` PostgreSQL.
-- Authentification prévue : `Authorization: Bearer <accessToken>`. `USER` et `ADMIN` sont les rôles persistants. Les routes publiques déclarent explicitement `security: []`; tout le reste exige une session. Un propriétaire ne lit et ne modifie que ses propres données. Les routes `/admin/**` exigent `ADMIN`.
-- Session cible : JWT d'accès `15 minutes`; refresh opaque aléatoire `7 jours`, hashé en base et tourné à chaque renouvellement. Un refresh déjà consommé déclenche la détection de réutilisation et la révocation de sa session/famille de jetons. Aucun jeton brut n'est journalisé ni persisté.
+- Authentification : `Authorization: Bearer <accessToken>`. `USER` et `ADMIN` sont les rôles persistants. Les routes publiques déclarent explicitement `security: []`; tout le reste exige une session. Chaque requête contrôle en base la session et l'état courant du compte. Les routes `/admin/**` exigent `ADMIN`.
+- Session : JWT signé HS256 valable `15 minutes` et lié à une session `sid` vérifiée en base sur chaque requête authentifiée; refresh opaque aléatoire valable au plus `7 jours`, hashé en base et tourné à chaque renouvellement. La session expire au plus tard après `30 jours`. Un refresh déjà consommé déclenche la révocation de sa session/famille. Aucun jeton brut n'est journalisé ni persisté.
 - Locale : `Accept-Language: fr-MA` ou `ar-MA`; `?locale=` peut la remplacer pour une requête. Locale non supportée : `400`. Si la traduction demandée manque, réponse en français; si la traduction française manque aussi, omettre le champ optionnel ou l'élément selon le schéma. Les écritures de traduction déclarent explicitement leur locale. Le sens de lecture (`Content-Language`) suit la traduction retenue.
 - Date/heure : instants ISO 8601 RFC 3339 avec décalage (`2026-12-17T14:30:00Z`), stockés UTC; dates civiles `YYYY-MM-DD`; heures locales `HH:mm:ss`; `timeZone` IANA (par défaut de schéma `Africa/Casablanca`).
 - Coordonnées : latitude puis longitude, nombres décimaux WGS84; latitude `[-90,90]`, longitude `[-180,180]`, fournies ensemble. Pour SOS, afficher le point seulement si les deux valeurs existent.
 - Pagination : `page` zéro-based, défaut `0`; `size` défaut `20`, min `1`, max `50`; `sort=field,direction`, champs et défauts précisés dans la table ci-dessous, direction `asc|desc`. Champ de tri inconnu/invalide → `400`. Réponse `{content, page:{page,size,totalElements,totalPages,hasNext}}`.
 - Les listes ne retournent que les enregistrements actifs et publiés destinés au public. Détails absents ou non publics → `404` pour ne pas révéler leur existence.
-- Codes communs : `200`, `201` (avec `Location`), `202` demande acceptée, `204` sans corps, `400` validation/paramètre, `401` jeton absent/invalide (après JWT), `403` rôle interdit, `404` absent ou non visible, `409` conflit d'état/identifiant/version, `410` jeton d'action expiré ou révoqué, `429` limitation, `500` erreur générique, `503` service email indisponible. Les erreurs de sécurité actuelles restent `403` jusqu'à l'implémentation de l'authentification.
+- Codes communs : `200`, `201` (avec `Location`), `202` demande acceptée si l'email est configuré, `204` sans corps, `400` validation, `401` authentification absente/invalide ou compte/session inactifs, `403` rôle insuffisant, `404` absent/non visible, `409` conflit, `410` jeton d'action expiré/consommé, `429` limitation, `500` erreur générique, `503` service email indisponible. Les contrôles actifs distinguent `401` et `403`.
 - Erreur : `ApiError {timestamp,status,error,message,path,fieldErrors}`; `timestamp` UTC; `fieldErrors` est une map champ → message sans valeur fournie ni détail interne. Exemple dans `openapi/examples/error.json`.
 
 ## DTO partagés
@@ -22,7 +22,7 @@ Ce document et [OpenAPI](openapi/sos-v1.yaml) définissent le contrat cible. **S
 | `ApiError` | `timestamp: date-time`, `status: integer`, `error`, `message`, `path`, `fieldErrors: object<string,string>`. Correspond au record Java existant. |
 | `PageResponse<T>` | `content: T[]`, `page: PageMetadata`. `PageMetadata`: `page`, `size`, `totalElements`, `totalPages`, `hasNext`. Records Java communs préparés dans `com.sos.backend.common`. |
 | `SupportedLocale` | Enum de contrôle. Mapper avec `languageTag()` (`fr-MA`, `ar-MA`) pour JSON/SQL; ne pas sérialiser le nom Java `FR_MA`/`AR_MA`. |
-| `AuthSession` | `user`, `accessToken`, `accessTokenExpiresIn: 900`, `refreshToken`, `refreshTokenExpiresIn: 604800`; aucune empreinte de mot de passe. Valeurs de durée en secondes. |
+| `AuthSession` | `user`, `accessToken`, `accessTokenExpiresIn: 900`, `refreshToken`, `refreshTokenExpiresIn: 1..604800` (plafonné par la durée absolue de session); aucune empreinte de mot de passe. Valeurs de durée en secondes. |
 | `FeeStatus` | Enum futur des ressources : `FREE`, `PAID`, `PARTIALLY_FREE`, `UNKNOWN`. `UNKNOWN` signifie non renseigné ou non confirmé. Pas encore présent en SQL. |
 | `LocalizedText` | `locale: fr-MA\|ar-MA`, `name` obligatoire non blanc; `description`, `addressText`, `accessibilityNotes` optionnels selon le type. Pas d'entité JPA partagée avec l'API. |
 | `Coordinates` | `latitude`, `longitude` en paire, bornes WGS84. |
@@ -48,14 +48,24 @@ Les valeurs de `sort` sont des champs d'API autorisés, jamais des noms de colon
 | `GET /admin/users` | `createdAt`, `status` | `createdAt,desc` |
 | `GET /admin/emergency/sources` | `sourceName`, `authority` | `sourceName,asc` |
 
-## Endpoints existants
+## Endpoints implémentés et vérifiés
 
 | Méthode et route | Accès | État réel |
 |---|---|---|
 | `GET /api/v1/health` | Public | **Implémenté**; renvoie `{status:"UP",service:"sos-backend"}`. |
 | `GET /v3/api-docs`, `GET /swagger-ui/**` | Développement | **Implémentés** par springdoc sous profil dev. |
+| `POST /api/v1/auth/register` | Public | Implémenté; BCrypt, rôle `USER` fixé côté serveur, session et paire access/refresh. |
+| `POST /api/v1/auth/login` | Public | Implémenté; erreur générique `401`, comptes inactifs refusés, limitation `429`. |
+| `POST /api/v1/auth/refresh` | Public + refresh token | Implémenté; rotation transactionnelle, détection de replay, session absolue de 30 jours. |
+| `POST /api/v1/auth/logout` | Public + refresh token | Implémenté; `204` idempotent. Le contrôle DB du `sid` invalide immédiatement les access tokens de la session. |
+| `POST /api/v1/auth/password-reset-requests` | Public | Infrastructure implémentée; fournisseur email absent, renvoie une `503` générique sans rechercher le compte ni simuler d'envoi. |
+| `POST /api/v1/auth/password-resets` | Public + jeton à usage unique | Vérification hash/expiration/usage implémentée; l'émission attend un fournisseur email réel. |
+| `GET /api/v1/users/me` | USER/ADMIN | Profil privé implémenté; aucune donnée de mot de passe/session renvoyée. |
+| `PATCH /api/v1/users/me` | USER/ADMIN | Modification du nom d'affichage, téléphone et locale implémentée. |
+| `PUT /api/v1/users/me/password` | USER/ADMIN | Vérifie le mot de passe courant, invalide resets et sessions. |
+| `DELETE /api/v1/users/me` | USER/ADMIN | Anonymisation transactionnelle avec conservation des références d'audit et révocation de session. |
 
-## Contrats définis, à implémenter
+## Contrats futurs des modules métier
 
 Les erreurs listées s'ajoutent aux erreurs communes `400/401/403/404/409/500`. Les listes utilisent `PageResponse<T>`. Les champs d'écriture sont validés côté serveur, même si le client les contrôle aussi.
 
@@ -63,16 +73,16 @@ Les erreurs listées s'ajoutent aux erreurs communes `400/401/403/404/409/500`. 
 
 | Méthode / route | DTO requête → réponse | Accès, validations et réponses spécifiques |
 |---|---|---|
-| `POST /auth/register` | `RegisterRequest {email,password,displayName?,preferredLocale?}` → `AuthSession {user,accessToken,accessTokenExpiresIn=900,refreshToken,refreshTokenExpiresIn=604800}` | Public; rôle initial USER non choisi par le client; email syntaxe valide, max 320, unicité sans casse; mot de passe longueur 12–128 proposée; `displayName` max 120; locale supportée. `201`, `409` email déjà utilisé. Jamais de hash en sortie. |
-| `POST /auth/login` | `LoginRequest {email,password}` → `AuthSession` | Public; identifiants invalides → erreur générique `401` sans révéler l'existence du compte; compte suspendu/anonymisé refusé. `429` si limitation. |
-| `POST /auth/refresh` | `RefreshRequest {refreshToken}` → `AuthSession` | Public au niveau HTTP; le refresh opaque est le justificatif. Validité 7 jours, hash seul stocké, rotation unique. Réutiliser un jeton consommé révoque sa session; `401/410`. Tables de session/jetons nécessaires en phase 6. |
-| `POST /auth/logout` | `RefreshRequest {refreshToken}` → aucun | Public au niveau HTTP; preuve par refresh opaque; révoque la session et ses refresh tokens; `204`; idempotent. L'access token déjà émis reste cryptographiquement valide jusqu'à son expiration, au plus 15 minutes après la déconnexion, sauf contrôle de révocation `sid`/denylist. |
-| `POST /auth/password-reset-requests` | `PasswordResetRequest {email}` → `PasswordResetAccepted {message}` | Public; si l'envoi est configuré, réponse générique `202`, identique pour email connu/inconnu. Si aucun fournisseur email n'est configuré, renvoyer une erreur générique `503` identique sans prétendre qu'un email est parti. Limiter le débit. Jeton temporaire aléatoire à usage unique, seul son hash est stocké. |
-| `POST /auth/password-resets` | `PasswordResetConfirmRequest {token,newPassword}` → aucun | Public avec jeton temporaire; hash seul en DB, expiration et usage unique; `204`, `410` expiré/utilisé. Révoque toutes les sessions après le changement. |
-| `GET /users/me` | aucun → `UserProfile {id,email,displayName?,phone?,preferredLocale,status,createdAt}` | `USER` ou `ADMIN`; propriétaire courant. Courriel/identifiants privés ne sont jamais publics. |
-| `PATCH /users/me` | `UpdateProfileRequest {displayName?,phone?,preferredLocale?}` → `UserProfile` | Authentifié; champs autorisés uniquement, nom max 120, téléphone max 32, locale supportée. `200`. |
-| `PUT /users/me/password` | `ChangePasswordRequest {currentPassword,newPassword}` → aucun | Authentifié; vérifie l'ancien mot de passe; `204`, `400/401`; révoque les autres sessions et la session courante après succès, nécessitant une nouvelle connexion. |
-| `DELETE /users/me` | `AnonymizeAccountRequest {password,confirmation:"ANONYMIZE"}` → `{id,status,anonymizedAt}` | Propriétaire authentifié; confirmation et preuve; `200`. Anonymisation transactionnelle : supprimer email/hash et données de profil identifiantes, révoquer toutes les sessions; conserver UUID et contributions/historiques d'audit. Les comptes suspendus/anonymisés ne peuvent pas obtenir ou renouveler de jeton. |
+| `POST /auth/register` | `RegisterRequest` → `AuthSession` | Implémenté : email unique sans casse, mot de passe 12–128, rôle initial `USER` fixé serveur; `201`, `409` conflit. |
+| `POST /auth/login` | `LoginRequest` → `AuthSession` | Implémenté : échec générique `401`, comptes suspendus/anonymisés refusés, limite `429`. |
+| `POST /auth/refresh` | `RefreshRequest` → `AuthSession` | Implémenté : rotation transactionnelle, hash seul, refresh max 7 jours et session absolue max 30 jours; replay révoque la session; `401/410`. |
+| `POST /auth/logout` | `RefreshRequest` → aucun | Implémenté : `204` idempotent. Le contrôle DB du `sid` invalide immédiatement les access tokens. |
+| `POST /auth/password-reset-requests` | `PasswordResetRequest` → `PasswordResetAccepted` | Infrastructure implémentée; fournisseur absent donc `503` générique pour toute adresse, sans recherche du compte ni faux succès. Avec fournisseur réel : `202` générique, token hashé à usage unique, débit limité. |
+| `POST /auth/password-resets` | `PasswordResetConfirmRequest` → aucun | Implémenté : hash, expiration 30 min, usage unique; invalide les autres resets et sessions; `204/410`. L'émission attend un fournisseur email. |
+| `GET /users/me` | aucun → `UserProfile` | Implémenté pour `USER`/`ADMIN`; retourne uniquement le profil du propriétaire courant. |
+| `PATCH /users/me` | `UpdateProfileRequest` → `UserProfile` | Implémenté; nom max 120, téléphone max 32, locale supportée. `200`. |
+| `PUT /users/me/password` | `ChangePasswordRequest` → aucun | Implémenté; vérifie l'ancien mot de passe, invalide les resets et révoque toutes les sessions. Nouvelle connexion requise. |
+| `DELETE /users/me` | `AnonymizeAccountRequest` → `AnonymizedAccountResponse` | Implémenté; confirmation et mot de passe requis; efface les données identifiantes, conserve UUID/historique et révoque toutes les sessions. |
 
 ### Catalogue, catégories et localisation
 
@@ -169,9 +179,9 @@ Ces DTO sont des contrats à créer par les responsables de modules lors de la p
 
 ## Sessions, désactivation et tokens
 
-La prochaine migration additive, à réaliser en phase 6, doit permettre au minimum de conserver `auth_sessions` (UUID, user, dates de création/expiration/révocation) et `auth_refresh_tokens` (session/famille, hash unique, dates d'émission/expiration/consommation/révocation, lien vers le successeur), ainsi que `password_reset_tokens` (user, hash unique, dates d'émission/expiration/consommation). Ce sont des propositions de tables, non présentes dans V1–V7. Un SHA-256 d'un token opaque aléatoire de forte entropie peut être recherché sans enregistrer le token brut. Les enregistrements consommés doivent être gardés pendant la période de détection de réutilisation; un refresh consommé présenté une seconde fois révoque toute sa famille/session et renvoie `401` générique. La rotation émet un nouveau refresh valable 7 jours à compter de son émission; la limite absolue maximale d'une session reste à fixer.
+La migration V8 implémente `user_sessions`, `refresh_tokens` et `password_reset_tokens`. Les contraintes SQL plafonnent une session à 30 jours, un refresh à 7 jours et un token de réinitialisation à 30 minutes. Les tokens opaques ont une forte entropie; seule leur empreinte SHA-256 est enregistrée. Le verrouillage de la session et du refresh token sérialise les renouvellements concurrents. Un refresh consommé présenté une seconde fois révoque la session et ses tokens; l'erreur HTTP ne fait pas annuler cette révocation.
 
-Après déconnexion, un JWT d'accès déjà délivré peut rester cryptographiquement valide pendant au plus ses 15 minutes résiduelles. L'API vérifie le statut utilisateur `ACTIVE` et les rôles côté serveur à chaque requête protégée afin qu'un compte suspendu/anonymisé ou rétrogradé soit bloqué dès la mise à jour du compte. Pour une révocation immédiate à la déconnexion, vérifier aussi l'identifiant de session `sid` dans un stockage partagé, ou maintenir une denylist de `jti`; sinon la fenêtre maximale d'acceptation de l'access token est 15 minutes. Cette décision de coût/disponibilité doit être appliquée à tous les nœuds.
+Après déconnexion, le JWT reste cryptographiquement valide au plus pendant ses 15 minutes résiduelles, mais l'API vérifie le `sid` et l'état du compte dans PostgreSQL sur chaque requête protégée; sa session révoquée est donc refusée immédiatement. Les rôles sont également relus côté serveur. Un compte suspendu ou anonymisé est bloqué même si son JWT n'a pas expiré.
 
 Le reset ne retourne jamais si le courriel existe. Si le service email est absent, le backend répond `503` de façon identique pour tous les emails et indique que le canal n'est pas configuré; il ne prétend pas avoir envoyé de message et ne renvoie jamais le jeton dans la réponse ou les logs.
 

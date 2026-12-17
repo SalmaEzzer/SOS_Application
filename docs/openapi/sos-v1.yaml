@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: SOS API
   version: 1.0.0
-  description: Contrat cible. Seul GET /api/v1/health est actuellement implémenté; les autres opérations sont définies, non disponibles. Exemples de données synthétiques, sans numéro d'urgence.
+  description: Health, authentification et profil personnel sont implémentés. Les opérations métier restent contractuelles et indisponibles. Aucun numéro d'urgence réel ou de démonstration n'est fourni.
 servers:
   - url: http://localhost:8080/api/v1
 security:
@@ -19,6 +19,7 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
   /auth/register:
     post:
+      x-implementation-status: implemented
       operationId: register
       tags: [Auth]
       summary: Créer un compte
@@ -31,6 +32,7 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
   /auth/login:
     post:
+      x-implementation-status: implemented
       operationId: login
       tags: [Auth]
       summary: Ouvrir une session
@@ -40,37 +42,41 @@ paths:
       responses: {'200': {$ref: '#/components/responses/AuthSession'}, '401': {$ref: '#/components/responses/Unauthorized'}, '429': {$ref: '#/components/responses/RateLimited'}}
   /auth/refresh:
     post:
+      x-implementation-status: implemented
       operationId: refreshSession
       tags: [Auth]
       summary: Renouveler la session
       description: >-
-        Refresh opaque aléatoire valide 7 jours, hash seul stocké. Chaque rotation consomme
-        l'ancien token; sa réutilisation révoque sa famille/session. Le JWT d'accès dure 15 minutes.
+        Refresh opaque aléatoire valable au plus 7 jours, hash seul stocké. Chaque rotation consomme
+        l'ancien token; sa réutilisation révoque sa session. Durée absolue de session 30 jours; JWT 15 minutes.
       security: []
       requestBody: {$ref: '#/components/requestBodies/Refresh'}
       responses: {'200': {$ref: '#/components/responses/AuthSession'}, '401': {$ref: '#/components/responses/Unauthorized'}, '410': {$ref: '#/components/responses/Gone'}}
   /auth/logout:
     post:
+      x-implementation-status: implemented
       operationId: logout
       tags: [Auth]
       summary: Révoquer le refresh token courant
       description: >-
-        Le refresh token révoque la session et ses refresh tokens. Un access token déjà émis reste
-        valide au plus 15 minutes sauf contrôle de sid/denylist.
+        Le refresh token révoque la session et ses refresh tokens. Le backend vérifie sid et état de session
+        sur chaque requête authentifiée; l'access token cesse donc immédiatement d'être accepté.
       security: []
       requestBody: {$ref: '#/components/requestBodies/Refresh'}
       responses: {'204': {description: Révoqué}, '401': {$ref: '#/components/responses/Unauthorized'}}
   /auth/password-reset-requests:
     post:
+      x-implementation-status: implemented-email-provider-unavailable
       operationId: requestPasswordReset
       tags: [Auth]
       summary: Demander une réinitialisation sans révéler si le compte existe
-      description: Le token temporaire est à usage unique et stocké sous forme de hash; sans fournisseur email configuré, renvoie 503 et ne prétend pas avoir envoyé un message.
+      description: Le token temporaire est à usage unique et stocké sous forme de hash. Le fournisseur email n'est pas configuré; l'implémentation renvoie toujours une 503 uniforme sans chercher le compte et sans prétendre avoir envoyé un message.
       security: []
       requestBody: {$ref: '#/components/requestBodies/PasswordResetRequest'}
       responses: {'202': {$ref: '#/components/responses/PasswordResetAccepted'}, '429': {$ref: '#/components/responses/RateLimited'}, '503': {$ref: '#/components/responses/ServiceUnavailable'}}
   /auth/password-resets:
     post:
+      x-implementation-status: implemented-token-infrastructure
       operationId: confirmPasswordReset
       tags: [Auth]
       summary: Confirmer la réinitialisation avec un jeton à usage unique
@@ -80,12 +86,14 @@ paths:
       responses: {'204': {description: Mot de passe modifié}, '400': {$ref: '#/components/responses/BadRequest'}, '410': {$ref: '#/components/responses/Gone'}}
   /users/me:
     get:
+      x-implementation-status: implemented
       operationId: getMyProfile
       tags: [Users]
       summary: Lire son profil
       x-required-roles: [USER, ADMIN]
       responses: {'200': {description: Profil sans hash, content: {application/json: {schema: {$ref: '#/components/schemas/UserProfile'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
     patch:
+      x-implementation-status: implemented
       operationId: updateMyProfile
       tags: [Users]
       summary: Modifier son profil
@@ -93,6 +101,7 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/ProfileUpdate'}
       responses: {'200': {description: Profil modifié, content: {application/json: {schema: {$ref: '#/components/schemas/UserProfile'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
     delete:
+      x-implementation-status: implemented
       operationId: anonymizeMyAccount
       tags: [Users]
       summary: Anonymiser le compte et conserver ses historiques
@@ -102,6 +111,7 @@ paths:
       responses: {'200': {description: Compte anonymisé, content: {application/json: {schema: {$ref: '#/components/schemas/AnonymizedAccount'}}}}, '409': {$ref: '#/components/responses/Conflict'}}
   /users/me/password:
     put:
+      x-implementation-status: implemented
       operationId: changeMyPassword
       tags: [Users]
       summary: Changer le mot de passe
@@ -685,7 +695,7 @@ components:
     RegisterRequest: {type: object, required: [email, password], properties: {email: {type: string, format: email, maxLength: 320}, password: {type: string, format: password, minLength: 12, maxLength: 128, writeOnly: true}, displayName: {type: [string, 'null'], maxLength: 120}, preferredLocale: {$ref: '#/components/schemas/Locale'}}}
     LoginRequest: {type: object, required: [email, password], properties: {email: {type: string, format: email, maxLength: 320}, password: {type: string, format: password, writeOnly: true}}}
     RefreshRequest: {type: object, required: [refreshToken], properties: {refreshToken: {type: string, minLength: 32, maxLength: 512, writeOnly: true, description: Token opaque aléatoire; expiration absolue 7 jours; chaque renouvellement consomme l'ancien et le remplace.}}}
-    AuthSession: {type: object, required: [user, accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn], properties: {user: {$ref: '#/components/schemas/UserProfile'}, accessToken: {type: string, description: JWT valable 15 minutes}, refreshToken: {type: string, description: Token opaque aléatoire valable 7 jours; seul son hash est stocké côté serveur}, accessTokenExpiresIn: {type: integer, const: 900, description: Secondes}, refreshTokenExpiresIn: {type: integer, const: 604800, description: Secondes}}}
+    AuthSession: {type: object, required: [user, accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn], properties: {user: {$ref: '#/components/schemas/UserProfile'}, accessToken: {type: string, description: JWT valable 15 minutes}, refreshToken: {type: string, description: Token opaque aléatoire valable au plus 7 jours et jamais au-delà de la session absolue de 30 jours; seul son hash est stocké côté serveur}, accessTokenExpiresIn: {type: integer, const: 900, description: Secondes}, refreshTokenExpiresIn: {type: integer, minimum: 1, maximum: 604800, description: Secondes résiduelles}}}
     PasswordResetRequest: {type: object, required: [email], properties: {email: {type: string, format: email}}}
     PasswordResetAccepted: {type: object, required: [message], properties: {message: {type: string, example: 'Si le compte existe et que le service est disponible, des instructions seront envoyées.'}}}
     PasswordResetConfirmRequest: {type: object, required: [token, newPassword], properties: {token: {type: string, writeOnly: true}, newPassword: {type: string, minLength: 12, maxLength: 128, writeOnly: true}}}
