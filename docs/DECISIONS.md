@@ -30,6 +30,11 @@ Les éléments marqués **validés** sont des exigences de la responsable du pro
 | Clé JWT | HMAC HS256; clé Base64 d'au moins 32 octets fournie par `SOS_JWT_SECRET` hors dépôt. L'application échoue au démarrage si elle est absente ou trop courte. |
 | Limitation connexion | Huit échecs par fenêtre de 15 minutes par compte et par adresse IP. Compteurs en mémoire, donc protection locale au processus; le déploiement multi-instance demandera un stockage partagé. |
 | Gratuité ressources | Valeurs futures `FREE`, `PAID`, `PARTIALLY_FREE`, `UNKNOWN`; `UNKNOWN` = non renseignée/non confirmée. Filtre à correspondance exacte, `UNKNOWN` jamais assimilé à `FREE`. Migration additive future du module `resource`; aucune migration actuelle ne change. |
+| Android réseau | Retrofit 3 + OkHttp 5 et Gson, avec versions centralisées dans `gradle/libs.versions.toml`; aucun framework DI ajouté. Les routes Android doivent suivre les DTO OpenAPI/backend. |
+| URL Android | Debug émulateur par défaut `http://10.0.2.2:8080/api/v1/`; URL de debug configurable par propriété Gradle et HTTP autorisé seulement vers les hôtes locaux. Release reçoit `SOS_API_BASE_URL_RELEASE` et exige HTTPS. Aucune URL réelle de production n'est inventée. |
+| Tokens Android | Chiffrement AES-GCM des tokens dans les préférences privées; clé AES non exportable conservée par Android Keystore. Aucun mot de passe n'est écrit. |
+| Refresh Android | L'intercepteur attache le JWT hors routes auth. L'authenticator et le refresh explicite partagent un verrou et un client sans authenticator; un 401/410 du refresh efface la session, une erreur réseau/5xx la conserve. Une requête ne peut être rejouée qu'une fois et les routes auth ne déclenchent pas un refresh automatique. |
+| Logs réseau | Aucun interceptor de journalisation HTTP; ne jamais ajouter un log des headers Authorization, refresh tokens, mots de passe ou corps d'authentification. |
 
 ## Choix de conception appliqués
 
@@ -57,7 +62,7 @@ Le premier `ADMIN` se crée en promouvant explicitement par SQL un compte créé
 - Validation de la complétude bilingue à la publication, comportement en cas de traduction manquante et règles de fallback côté API.
 - Liste des champs modifiables dans une proposition, pièces jointes éventuelles et règles de retrait.
 - Durées de conservation, politique de sauvegarde et procédure de purge conforme aux exigences applicables.
-- Politique de mot de passe (longueur 12–128 proposée), limitation de débit et stockage sécurisé Android. Durées et règles refresh/reset sont désormais validées; leur support DB est à ajouter en phase 6.
+- Politique de mot de passe complémentaire (longueur backend 12–128), déploiement multi-instance du limiteur de débit et configuration réelle du fournisseur e-mail.
 - Matrice de transitions proposée dans `API.md` à approuver avant le code métier; désignation des modérateurs, attribution du rôle ADMIN et anonymisation d'un compte ADMIN.
 - Schéma versionné détaillé de `proposedData`, limites et champs requis avant publication.
 - Migration future pour `fee_status` et choix de son moment dans la phase ressources; filtre exact `feeStatus` décidé.
@@ -67,3 +72,11 @@ Le premier `ADMIN` se crée en promouvant explicitement par SQL un compte créé
 - Technologie, utilisateurs, pages et audit de modération du dashboard dans `admin/`.
 
 Ne pas coder ces règles au choix d'une seule personne : obtenir une décision de la responsable et consigner les évolutions importantes avant leur implémentation.
+
+## Sécurité des sessions côté Android (phase 7)
+
+- Les access/refresh tokens sont chiffrés AES-GCM dans des préférences privées, avec une clé non exportable Android Keystore. Les préférences sont exclues des sauvegardes cloud et des transferts d'appareil (règles Android pré-31 et Android 12+).
+- Aucun interceptor de journalisation HTTP n'est installé. Les erreurs présentées sont normalisées et ne contiennent ni corps de requête ni credentials.
+- Un refresh ne peut sauvegarder sa réponse que si la génération de session et le refresh token initial sont toujours ceux attendus. Une déconnexion ou expiration concurrente invalide la sauvegarde tardive.
+- L'URL release doit être définie comme propriété Gradle `SOS_API_BASE_URL_RELEASE` avec HTTPS, sinon la configuration release échoue. L'application vérifie aussi le schéma au démarrage.
+- Le diagnostic réseau est enregistré dans le graphe Compose uniquement lorsque `BuildConfig.DEBUG` est vrai.

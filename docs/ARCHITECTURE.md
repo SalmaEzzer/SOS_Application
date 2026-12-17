@@ -5,7 +5,7 @@
 Le dépôt est un monorepo composé de clients et services indépendants communiquant par HTTP REST avec JSON. PostgreSQL est la persistance du backend ; l’application Android ne se connecte jamais directement à la base.
 
 ```text
-Android (Compose → ViewModel/StateFlow → use cases → Repository → API REST)
+Android (Compose → ViewModel/StateFlow → Repository → Retrofit/OkHttp → API REST)
                                                                   ↓
 Admin (future interface) → API REST Spring Boot → services métier
                                                    → Spring Data JPA → PostgreSQL
@@ -24,12 +24,16 @@ app/src/main/java/com/supmti/sos_application/
   core/ui/theme/       # Tokens SOS et thème Material 3
   core/ui/components/  # Composants partagés Compose
   core/navigation/     # Navigation commune et barre inférieure
-  core/network/        # Résultat réseau partagé (pas de client configuré)
+  core/network/        # Retrofit/OkHttp, DTO auth, erreurs, sessions chiffrées et renouvellement
   core/model/          # Modèle local étiqueté démonstration
   features/<feature>/  # Écrans Compose provisoires par destination
 ```
 
-Les destinations et composants communs sont posés ; les ViewModels, StateFlow, cas d’usage et repositories métier restent à introduire avec les fonctionnalités réelles. À terme, chaque feature possèdera son UI et ViewModel. Le ViewModel exposera un `StateFlow<UiState>` immuable et déléguera au domaine. Le domaine ne dépendra ni d’Android, ni de Compose, ni d’un client HTTP. Les repositories cacheront les sources de données et traduiront les erreurs en résultats métier compréhensibles.
+Les écrans métier existants restent provisoires. La fondation réseau implémente les appels health et authentification/profil; `AuthViewModel` et son écran de diagnostic sont réservés au build debug. Les futures features créeront leur propre interface Retrofit, DTO, repository et ViewModel après consultation du contrat API. Le ViewModel expose un `StateFlow<UiState<T>>`; le repository mappe les erreurs en états communs.
+
+Retrofit suspendu utilise Gson pour les DTO JSON et OkHttp pour les timeouts, l'ajout du JWT et le renouvellement. Les deux chemins de refresh (401 automatique et action explicite) partagent un verrou process-wide afin de ne consommer un refresh token qu'une fois. Une erreur réseau ou serveur temporaire conserve la session locale; une réponse d'authentification définitivement invalide efface les tokens. Les réponses HTTP et corps d'erreur ne sont pas journalisés.
+
+Les tokens sont chiffrés AES-GCM dans des préférences privées; la clé AES est générée et conservée dans Android Keystore. Aucun mot de passe n'est persisté. Les builds debug utilisent par défaut `http://10.0.2.2:8080/api/v1/`; HTTP accepte uniquement les hôtes locaux en debug. Les builds release exigent une URL HTTPS fournie à la compilation.
 
 ## Backend (`backend/`)
 

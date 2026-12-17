@@ -46,6 +46,7 @@ import com.supmti.sos_application.core.ui.theme.SOSColors
 import com.supmti.sos_application.core.ui.theme.SOSDimensions
 import com.supmti.sos_application.core.ui.theme.SOSTheme
 import com.supmti.sos_application.features.emergency.EmergencyScreen
+import com.supmti.sos_application.features.auth.DebugAuthScreen
 import com.supmti.sos_application.features.favorites.FavoritesScreen
 import com.supmti.sos_application.features.home.HomeScreen
 import com.supmti.sos_application.features.map.MapScreen
@@ -59,6 +60,7 @@ private object SOSRoutes {
     const val Map = "map"
     const val Favorites = "favorites"
     const val ComponentGallery = "component-gallery"
+    const val NetworkDebug = "network-debug"
 }
 
 private data class BottomDestination(
@@ -102,6 +104,11 @@ fun SOSNavigation() {
                     } else {
                         null
                     },
+                    onOpenNetworkDebug = if (BuildConfig.DEBUG) {
+                        { navController.navigate(SOSRoutes.NetworkDebug) }
+                    } else {
+                        null
+                    },
                 )
             }
             composable(SOSRoutes.Search) { SearchScreen() }
@@ -110,6 +117,9 @@ fun SOSNavigation() {
             composable(SOSRoutes.Favorites) { FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) }) }
             if (BuildConfig.DEBUG) {
                 composable(SOSRoutes.ComponentGallery) { ComponentGalleryScreen() }
+                composable(SOSRoutes.NetworkDebug) {
+                    DebugAuthScreen(onBack = { navController.popBackStack() })
+                }
             }
         }
     }
