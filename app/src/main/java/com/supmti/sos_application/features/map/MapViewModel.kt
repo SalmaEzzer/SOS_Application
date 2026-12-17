@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class ManualArea(val region: String, val city: String?, val regionId: String? = null, val cityId: String? = null)
 
 data class MapUiState(
+    val overlay: MapOverlay = MapOverlay(),
     val position: PositionState = PositionState.Idle,
     val area: ManualArea? = null,
     val regions: List<RegionDto> = emptyList(),
@@ -39,6 +40,10 @@ class MapViewModel(
     val state = mutable.asStateFlow()
     private var search: Job? = null
     private var directory: Job? = null
+
+    internal fun updateOverlay(change: MapOverlay.() -> MapOverlay) {
+        mutable.update { it.copy(overlay = it.overlay.change()) }
+    }
 
     init { if (api != null) loadRegions() }
 
@@ -86,7 +91,11 @@ class MapViewModel(
                 PositionState.Unavailable
             }
             currentCoroutineContext().ensureActive()
-            mutable.update { it.copy(position = outcome, area = if (outcome is PositionState.Located) null else it.area) }
+            mutable.update {
+                if (outcome is PositionState.Located) {
+                    it.copy(position = outcome, area = null, overlay = it.overlay.replace(emptyList()))
+                } else it.copy(position = outcome)
+            }
         }
     }
 
@@ -130,7 +139,7 @@ class MapViewModel(
         val client = api ?: return
         if (region !in state.value.regions) return
         search?.cancel()
-        mutable.update { it.copy(position = PositionState.Idle, cities = emptyList(),
+        mutable.update { it.copy(position = PositionState.Idle, cities = emptyList(), overlay = it.overlay.replace(emptyList()),
             area = ManualArea(region.name, null, region.id)) }
         load {
             val cities = mutableListOf<CityDto>()
@@ -153,7 +162,8 @@ class MapViewModel(
         val regionId = current.area?.regionId ?: return
         if (city != null && (city !in current.cities || city.region.id != regionId)) return
         search?.cancel()
-        mutable.update { it.copy(position = PositionState.Idle, area = it.area?.copy(city = city?.name, cityId = city?.id)) }
+        mutable.update { it.copy(position = PositionState.Idle, overlay = it.overlay.replace(emptyList()),
+            area = it.area?.copy(city = city?.name, cityId = city?.id)) }
     }
 
     // Free text is a local preference, never a backend ID or a geocoded position.
@@ -162,6 +172,6 @@ class MapViewModel(
         search?.cancel()
         directory?.cancel()
         mutable.update { it.copy(position = PositionState.Idle, area = ManualArea(region.trim(), city.trim().ifBlank { null }),
-            cities = emptyList(), loading = false, directoryError = false) }
+            cities = emptyList(), loading = false, directoryError = false, overlay = it.overlay.replace(emptyList())) }
     }
 }

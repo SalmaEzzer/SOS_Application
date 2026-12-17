@@ -10,6 +10,46 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 @EnabledIfSystemProperty(named = "sos.integration", matches = "true")
 class NearbyDistanceStudyTest {
     @Test
+    void stablePagesAfterRadiusAndBeforeRounding() throws Exception {
+        String sql = """
+                with points(id, lat, lon) as (values
+                    (5, 0, -179.999), (4, 0, 179.999), (3, 0, 179.999),
+                    (1, 0, 180), (2, 90, 180), (6, -90, -180), (7, 0, -180)
+                ), distances as (
+                    select id, 2 * 6371.0088 * asin(sqrt(least(1.0, greatest(0.0,
+                        power(sin(radians(lat) / 2), 2) + cos(radians(lat))
+                        * power(sin(radians(mod(lon - 180 + 540, 360) - 180) / 2), 2)
+                    )))) as km from points
+                )
+                select id, km, count(*) over () from distances
+                where km <= ? order by km, id limit 2 offset ?
+                """;
+        try (var connection = DriverManager.getConnection(
+                "jdbc:postgresql://localhost:55432/sos_auth_test", "sos_test", "auth-test-only");
+             var query = connection.prepareStatement(sql)) {
+            int[] expected = {1, 7, 3, 4, 5, 2, 6};
+            for (double radius : new double[]{0.1, 0.11119, 0.11120, 100, 11000}) {
+                // The last radius is a numerical check at both poles, never an API input.
+                int total = radius < 0.111195 ? 2 : radius <= 100 ? 5 : 7;
+                query.setDouble(1, radius);
+                for (int offset = 0; offset <= total + 1; offset += 2) {
+                    query.setInt(2, offset);
+                    try (var rows = query.executeQuery()) {
+                        for (int i = offset; i < Math.min(total, offset + 2); i++) {
+                            assertTrue(rows.next());
+                            assertEquals(expected[i], rows.getInt(1));
+                            assertEquals(i < 2 ? 0 : i < 5 ? 0.11119508 : 10007.557221,
+                                    rows.getDouble(2), 0.000001);
+                            assertEquals(total, rows.getInt(3));
+                        }
+                        assertFalse(rows.next());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void sphericalDistancesOnSyntheticPoints() throws Exception {
         // Illustrative mean radius in km, pending validation.
         String sql = """

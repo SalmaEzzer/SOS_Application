@@ -38,7 +38,7 @@ fun MapScreen(modifier: Modifier = Modifier) {
     val app = context.applicationContext as SOSApplication
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val locale = if (arabic) "ar-MA" else "fr-MA"
-    val api = remember(app) { app.apiClient.api as? EmergencyApi }
+    val api = remember(app) { app.apiClient.createService(EmergencyApi::class.java) }
     val model = viewModel<MapViewModel>(key = "map-" + locale) {
         MapViewModel(AndroidPositionSource(app), api, locale)
     }
@@ -69,6 +69,7 @@ fun MapScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default),
     ) {
         SOSTopBar(stringResource(R.string.sos_map_title))
+        LibertyMap(model, state)
         Surface(color = SOSColors.LightGreen, shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(SOSSpacing.Default), verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                 Text(stringResource(R.string.sos_map_auto), style = MaterialTheme.typography.titleMedium)
@@ -79,6 +80,9 @@ fun MapScreen(modifier: Modifier = Modifier) {
                     SOSSecondaryButton(stringResource(R.string.sos_map_cancel), model::cancel, Modifier.fillMaxWidth())
                 } else {
                     position.message()?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+                    if (position is PositionState.Located) {
+                        SOSSecondaryButton(stringResource(R.string.sos_map_clear), model::leaveForeground)
+                    }
                     if (position == PositionState.Disabled || position == PositionState.SettingsRequired) {
                         val settings = if (position == PositionState.Disabled) Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
                         else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
@@ -104,8 +108,7 @@ fun MapScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        ManualSelection(model, state, arabic, api != null)
-        Text(stringResource(R.string.sos_map_info), color = SOSColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        ManualSelection(model, state, arabic)
     }
 }
 
@@ -124,7 +127,7 @@ private fun PositionState.message(): Int? = when (this) {
 }
 
 @Composable
-private fun ManualSelection(model: MapViewModel, state: MapUiState, arabic: Boolean, connected: Boolean) {
+private fun ManualSelection(model: MapViewModel, state: MapUiState, arabic: Boolean) {
     var region by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
@@ -150,7 +153,7 @@ private fun ManualSelection(model: MapViewModel, state: MapUiState, arabic: Bool
             }
         }
         SOSFilterChip(stringResource(R.string.sos_map_text), typing, { typing = !typing })
-    } else if (connected && !state.loading && !state.directoryError) Text(stringResource(R.string.sos_map_empty))
+    } else if (!state.loading && !state.directoryError) Text(stringResource(R.string.sos_map_empty))
     if (typing || state.regions.isEmpty() || state.directoryError) {
         OutlinedTextField(region, {
             region = it.take(160)

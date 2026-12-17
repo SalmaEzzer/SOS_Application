@@ -1,0 +1,12 @@
+<resources>
+    <string name="sos_map_clear">مسح موقعي</string>
+    <string name="sos_map_recenter">إعادة توسيط الخريطة</string>
+    <string name="sos_map_style_loading">جارٍ تحميل الخريطة…</string>
+    <string name="sos_map_offline">لا يتوفر اتصال بالإنترنت. لا يزال الاختيار اليدوي متاحًا.</string>
+    <string name="sos_map_failed">الخريطة غير متاحة. يمكنك اختيار المنطقة يدويًا.</string>
+    <string name="sos_map_direct_distance">المسافة بخط مستقيم · %1$.2f كم</string>
+    <string name="sos_map_show_destination">فتح الوجهة في تطبيق آخر</string>
+    <string name="sos_map_no_app">لا يوجد تطبيق متوافق لعرض هذه الوجهة.</string>
+    <string name="sos_map_external_blocked">منع أندرويد فتح الوجهة.</string>
+    <string name="sos_map_bad_destination">إحداثيات الوجهة غير صالحة.</string>
+</resources>

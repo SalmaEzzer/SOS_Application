@@ -36,22 +36,15 @@ internal fun dialIntent(number: String?): Intent =
 @Composable
 fun EmergencyScreen(modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext as SOSApplication
-    val api = app.apiClient.api as? EmergencyApi
+    val api = remember(app) { app.apiClient.createService(EmergencyApi::class.java) }
     EmergencyRoute(api, modifier)
 }
 
 @Composable
-internal fun EmergencyRoute(api: EmergencyApi?, modifier: Modifier = Modifier) {
+internal fun EmergencyRoute(api: EmergencyApi, modifier: Modifier = Modifier) {
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val locale = if (arabic) "ar-MA" else "fr-MA"
     val layout = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = SOSSpacing.ScreenHorizontal)
-    if (api == null) {
-        Column(layout, verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default)) {
-            Header()
-            Empty(R.string.sos_em_pending)
-        }
-        return
-    }
     val model = viewModel<EmergencyViewModel>(key = "emergency-" + locale) {
         EmergencyViewModel(EmergencyRepository(api), locale)
     }
