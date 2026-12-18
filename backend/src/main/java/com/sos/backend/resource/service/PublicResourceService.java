@@ -15,6 +15,7 @@ import com.sos.backend.resource.entity.PublicationStatus;
 import com.sos.backend.resource.entity.Resource;
 import com.sos.backend.resource.mapper.ResourceMapper;
 import com.sos.backend.resource.repository.ResourceRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -44,13 +45,22 @@ public class PublicResourceService {
     private final ResourceRepository resourceRepository;
     private final LocationService locationService;
     private final ResourceMapper resourceMapper;
+    private final EntityManager entityManager;
 
     public PublicResourceService(ResourceRepository resourceRepository,
                                  LocationService locationService,
-                                 ResourceMapper resourceMapper) {
+                                 ResourceMapper resourceMapper,
+                                 EntityManager entityManager) {
         this.resourceRepository = resourceRepository;
         this.locationService = locationService;
         this.resourceMapper = resourceMapper;
+        this.entityManager = entityManager;
+    }
+
+    private UUID getCityId(City city) {
+        if (city == null) return null;
+        Object id = entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(city);
+        return id instanceof UUID ? (UUID) id : null;
     }
 
     /**
@@ -85,8 +95,9 @@ public class PublicResourceService {
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
         return resourceRepository.findPublicById(id, PublicationStatus.PUBLISHED, ModerationStatus.APPROVED)
                 .map(r -> {
-                    Map<UUID, CityView> cityMap = r.getCity() != null ?
-                            locationService.findPublicCitiesByIds(Set.of(r.getCity().getId()), langTag) : Map.of();
+                    UUID cityId = getCityId(r.getCity());
+                    Map<UUID, CityView> cityMap = cityId != null ?
+                            locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
                     return resourceMapper.toDetail(r, null, locale, cityMap);
                 });
     }
@@ -98,7 +109,7 @@ public class PublicResourceService {
                 ids, PublicationStatus.PUBLISHED, ModerationStatus.APPROVED
         );
         Set<UUID> cityIds = publicResources.stream()
-                .map(r -> r.getCity() != null ? r.getCity().getId() : null)
+                .map(r -> getCityId(r.getCity()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(cityIds, langTag);
@@ -114,7 +125,7 @@ public class PublicResourceService {
         Page<Resource> page = resourceRepository.findAll(spec, pageable);
 
         Set<UUID> cityIds = page.getContent().stream()
-                .map(r -> r.getCity() != null ? r.getCity().getId() : null)
+                .map(r -> getCityId(r.getCity()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(cityIds, langTag);
@@ -139,7 +150,7 @@ public class PublicResourceService {
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
 
         Set<UUID> cityIds = resources.stream()
-                .map(r -> r.getCity() != null ? r.getCity().getId() : null)
+                .map(r -> getCityId(r.getCity()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(cityIds, langTag);
@@ -168,12 +179,12 @@ public class PublicResourceService {
                 return cb.and(predicates.toArray(new Predicate[0]));
             }
 
-            // 2. FeeStatus Filter (Exact match)
+            // 3. FeeStatus Filter (Exact match)
             if (searchQuery.feeStatus() != null) {
                 predicates.add(cb.equal(root.get("feeStatus"), searchQuery.feeStatus()));
             }
 
-            // 3. Verified Filter
+            // 4. Verified Filter
             if (searchQuery.verified() != null) {
                 if (searchQuery.verified()) {
                     predicates.add(cb.equal(root.get("verificationStatus"), com.sos.backend.resource.entity.VerificationStatus.VERIFIED));
@@ -182,23 +193,23 @@ public class PublicResourceService {
                 }
             }
 
-            // 4. Category Filter
+            // 5. Category Filter
             if (searchQuery.categoryId() != null) {
                 Join<Object, Object> categoriesJoin = root.join("categories", JoinType.INNER);
                 predicates.add(cb.equal(categoriesJoin.get("id"), searchQuery.categoryId()));
             }
 
-            // 5. City Filter
+            // 6. City Filter
             if (searchQuery.cityId() != null) {
                 predicates.add(cb.equal(cityJoin.get("id"), searchQuery.cityId()));
             }
 
-            // 6. Region Filter
+            // 7. Region Filter
             if (searchQuery.regionId() != null) {
                 predicates.add(cb.equal(cityJoin.get("regionId"), searchQuery.regionId()));
             }
 
-            // 7. Text Search (q)
+            // 8. Text Search (q)
             if (searchQuery.q() != null && !searchQuery.q().isBlank()) {
                 String searchPattern = "%" + searchQuery.q().trim().toLowerCase() + "%";
                 Join<Object, Object> translationsJoin = root.join("translations", JoinType.LEFT);
