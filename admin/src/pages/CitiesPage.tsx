@@ -94,7 +94,7 @@ export function CitiesPage() {
   const startEdit = (city: AdminCityView) => {
     setFormMode("edit");
     setFormCity(city);
-    setFormRegionId(regionFilter);
+    setFormRegionId(city.regionId ?? regionFilter);
     setFormError(false);
     setActionError(false);
   };
@@ -102,7 +102,7 @@ export function CitiesPage() {
   const startStatusChange = (city: AdminCityView) => {
     setFormMode("status");
     setFormCity(city);
-    setFormRegionId(regionFilter);
+    setFormRegionId(city.regionId ?? regionFilter);
     setFormError(false);
     setActionError(false);
   };
@@ -143,14 +143,15 @@ export function CitiesPage() {
   };
 
   const changeCityStatus = async (city: AdminCityView) => {
-    if (!regionFilter) {
+    const regionId = city.regionId ?? regionFilter;
+    if (!regionId) {
       startStatusChange(city);
       return;
     }
     setBusyCityId(city.id);
     setActionError(false);
     try {
-      await updateAdminCity(city.id, { regionId: regionFilter, isActive: !city.isActive });
+      await updateAdminCity(city.id, { regionId, isActive: !city.isActive });
       reload();
     } catch {
       setActionError(true);
@@ -164,7 +165,10 @@ export function CitiesPage() {
     { key: "code", header: t("citiesCode"), render: (city) => <span dir="ltr">{city.code}</span> },
     { key: "fr-MA", header: t("citiesFrenchName"), render: (city) => translationName(city, "fr-MA") },
     { key: "ar-MA", header: t("citiesArabicName"), render: (city) => <span lang="ar" dir="rtl">{translationName(city, "ar-MA")}</span> },
-    { key: "region", header: t("citiesRegion"), render: () => selectedRegionName ? translationName(selectedRegionName, locale) : t("citiesRegionNotProvided") },
+    { key: "region", header: t("citiesRegion"), render: (city) => {
+      const region = regions.find((item) => item.id === city.regionId) ?? selectedRegionName;
+      return region ? translationName(region, locale) : t("citiesRegionNotProvided");
+    } },
     { key: "active", header: t("citiesStatus"), render: (city) => <StatusBadge tone={city.isActive ? "success" : "neutral"}>{t(city.isActive ? "citiesActive" : "citiesInactive")}</StatusBadge> },
     { key: "actions", header: t("citiesActions"), render: (city) => <div className="regions-row-actions">
       <Button variant="secondary" disabled={regionsLoading || regionsError} onClick={() => startEdit(city)}>{t("citiesEdit")}</Button>

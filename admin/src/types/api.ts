@@ -72,6 +72,7 @@ export interface RegionWrite {
 
 export interface AdminCityView {
   id: string;
+  regionId?: string;
   code: string;
   isActive: boolean;
   translations: RegionTranslation[];
