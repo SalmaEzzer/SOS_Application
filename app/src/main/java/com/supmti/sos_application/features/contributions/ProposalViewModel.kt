@@ -83,8 +83,8 @@ internal class ProposalViewModel(
         generation == sessions.generation() && generation == observedGeneration
 
     fun createProposal(request: ProposalCreateRequestDto) {
+        if (createJob?.isActive == true || mutableCreateState.value is UiState.Success) return
         val generation = currentGeneration()
-        createJob?.cancel()
         mutableCreateState.value = UiState.Loading
         createJob = viewModelScope.launch(dispatcher) {
             if (!isCurrentSession(generation)) return@launch
@@ -100,6 +100,14 @@ internal class ProposalViewModel(
                 is NetworkResult.Failure -> mutableCreateState.value = UiState.Error(result.error)
             }
         }
+    }
+
+    /** Allows a new submission after the form explicitly resets or leaves composition. */
+    fun resetCreateState() {
+        createJob?.cancel()
+        createJob = null
+        mutableCreateState.value = null
+        while (mutableSubmissionEvents.tryReceive().isSuccess) { }
     }
 
     fun loadProposals(

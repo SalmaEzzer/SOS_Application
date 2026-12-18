@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +62,9 @@ internal fun ProposalFormScreen(
                 currentOnSubmitted(event.response)
             }
         }
+    }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.resetCreateState() }
     }
 
     Column(

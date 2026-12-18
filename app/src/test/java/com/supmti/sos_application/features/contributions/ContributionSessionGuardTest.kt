@@ -67,6 +67,64 @@ class ContributionSessionGuardTest {
     }
 
     @Test
+    fun rapidProposalCreateCallsOnlyStartOneRequest() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        val pending = Pending<ProposalResponseDto>()
+        var calls = 0
+        api.createProposal = {
+            calls++
+            pending.await()
+        }
+        val viewModel = ProposalViewModel(ProposalRepository(api), sessions, Dispatchers.Unconfined)
+
+        viewModel.createProposal(proposalRequest())
+        viewModel.createProposal(proposalRequest())
+
+        assertEquals(1, calls)
+        assertTrue(viewModel.createState.value is UiState.Loading)
+        pending.complete(proposalResponse())
+        assertTrue(viewModel.createState.value is UiState.Success)
+    }
+
+    @Test
+    fun successfulProposalSubmissionIsBlockedUntilExplicitReset() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        var calls = 0
+        api.createProposal = { calls++; proposalResponse() }
+        val viewModel = ProposalViewModel(ProposalRepository(api), sessions, Dispatchers.Unconfined)
+
+        viewModel.createProposal(proposalRequest())
+        viewModel.createProposal(proposalRequest())
+        assertEquals(1, calls)
+
+        viewModel.resetCreateState()
+        viewModel.createProposal(proposalRequest())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun proposalSubmissionCanBeRetriedAfterFailure() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        var calls = 0
+        api.createProposal = {
+            calls++
+            if (calls == 1) error("Temporary proposal failure")
+            proposalResponse()
+        }
+        val viewModel = ProposalViewModel(ProposalRepository(api), sessions, Dispatchers.Unconfined)
+
+        viewModel.createProposal(proposalRequest())
+        assertTrue(viewModel.createState.value is UiState.Error)
+        viewModel.createProposal(proposalRequest())
+
+        assertEquals(2, calls)
+        assertTrue(viewModel.createState.value is UiState.Success)
+    }
+
+    @Test
     fun proposalWithdrawResponseFromOldSessionCannotUpdateState() {
         val sessions = authenticatedSession()
         val api = FakeContributionsApi()
@@ -149,6 +207,64 @@ class ContributionSessionGuardTest {
         assertTrue(events.isEmpty())
         collector.cancel()
         eventScope.cancel()
+    }
+
+    @Test
+    fun rapidReportCreateCallsOnlyStartOneRequest() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        val pending = Pending<ReportReceiptDto>()
+        var calls = 0
+        api.createReport = {
+            calls++
+            pending.await()
+        }
+        val viewModel = ReportViewModel(ReportRepository(api), sessions, Dispatchers.Unconfined)
+
+        viewModel.createReport(reportRequest())
+        viewModel.createReport(reportRequest())
+
+        assertEquals(1, calls)
+        assertTrue(viewModel.createState.value is UiState.Loading)
+        pending.complete(reportReceipt())
+        assertTrue(viewModel.createState.value is UiState.Success)
+    }
+
+    @Test
+    fun successfulReportSubmissionIsBlockedUntilExplicitReset() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        var calls = 0
+        api.createReport = { calls++; reportReceipt() }
+        val viewModel = ReportViewModel(ReportRepository(api), sessions, Dispatchers.Unconfined)
+
+        viewModel.createReport(reportRequest())
+        viewModel.createReport(reportRequest())
+        assertEquals(1, calls)
+
+        viewModel.resetCreateState()
+        viewModel.createReport(reportRequest())
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun reportSubmissionCanBeRetriedAfterFailure() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        var calls = 0
+        api.createReport = {
+            calls++
+            if (calls == 1) error("Temporary report failure")
+            reportReceipt()
+        }
+        val viewModel = ReportViewModel(ReportRepository(api), sessions, Dispatchers.Unconfined)
+
+        viewModel.createReport(reportRequest())
+        assertTrue(viewModel.createState.value is UiState.Error)
+        viewModel.createReport(reportRequest())
+
+        assertEquals(2, calls)
+        assertTrue(viewModel.createState.value is UiState.Success)
     }
 
     @Test

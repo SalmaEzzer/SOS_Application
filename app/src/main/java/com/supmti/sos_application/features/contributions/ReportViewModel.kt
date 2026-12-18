@@ -79,8 +79,8 @@ internal class ReportViewModel(
         generation == sessions.generation() && generation == observedGeneration
 
     fun createReport(request: ReportCreateRequestDto) {
+        if (createJob?.isActive == true || mutableCreateState.value is UiState.Success) return
         val generation = currentGeneration()
-        createJob?.cancel()
         mutableCreateState.value = UiState.Loading
         createJob = viewModelScope.launch(dispatcher) {
             if (!isCurrentSession(generation)) return@launch
@@ -96,6 +96,14 @@ internal class ReportViewModel(
                 is NetworkResult.Failure -> mutableCreateState.value = UiState.Error(result.error)
             }
         }
+    }
+
+    /** Allows a new submission after the form explicitly resets or leaves composition. */
+    fun resetCreateState() {
+        createJob?.cancel()
+        createJob = null
+        mutableCreateState.value = null
+        while (mutableSubmissionEvents.tryReceive().isSuccess) { }
     }
 
     fun loadReports(
