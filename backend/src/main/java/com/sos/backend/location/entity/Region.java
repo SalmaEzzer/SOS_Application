@@ -15,19 +15,4 @@ public class Region {
     private String code;
     @Column(name = "is_active")
     private boolean active;
-
-    public Region() {}
-
-    public Region(UUID id, String code, boolean active) {
-        this.id = id;
-        this.code = code;
-        this.active = active;
-    }
-
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
-    public String getCode() { return code; }
-    public void setCode(String code) { this.code = code; }
-    public boolean isActive() { return active; }
-    public void setActive(boolean active) { this.active = active; }
 }

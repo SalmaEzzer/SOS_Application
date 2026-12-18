@@ -43,6 +43,7 @@ public class LocationWriter {
                     values (?, ?, coalesce(?, true)) returning id
                     """, UUID.class, region, code, active);
         } else {
+            // Serialize moves with concurrent foreign-key references to this city.
             UUID current = db.query("select region_id from sos.cities where id=? for update",
                     rs -> rs.next() ? rs.getObject(1, UUID.class) : null, id);
             if (current == null) throw missing();

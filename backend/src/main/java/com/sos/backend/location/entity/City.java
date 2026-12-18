@@ -17,22 +17,4 @@ public class City {
     private String code;
     @Column(name = "is_active")
     private boolean active;
-
-    public City() {}
-
-    public City(UUID id, UUID regionId, String code, boolean active) {
-        this.id = id;
-        this.regionId = regionId;
-        this.code = code;
-        this.active = active;
-    }
-
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
-    public UUID getRegionId() { return regionId; }
-    public void setRegionId(UUID regionId) { this.regionId = regionId; }
-    public String getCode() { return code; }
-    public void setCode(String code) { this.code = code; }
-    public boolean isActive() { return active; }
-    public void setActive(boolean active) { this.active = active; }
 }

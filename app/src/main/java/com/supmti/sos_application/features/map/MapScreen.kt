@@ -1,5 +1,7 @@
 package com.supmti.sos_application.features.map
 
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,19 +34,19 @@ fun MapScreen(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = SOSSpacing.ScreenHorizontal, vertical = SOSSpacing.Small),
         verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default),
     ) {
-        SOSTopBar("Aide autour de vous")
-        SOSSearchBar("", {}, placeholder = "Rechercher dans cette zone…")
+        SOSTopBar(stringResource(R.string.map_title))
+        SOSSearchBar("", {}, placeholder = stringResource(R.string.map_search))
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f).background(SOSColors.LightGreen, RoundedCornerShape(28.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                 Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = SOSColors.Primary)
-                Text("Carte non connectée", style = MaterialTheme.typography.titleMedium)
-                Text("Aucun lieu ou position n’est affiché.", color = SOSColors.TextSecondary)
+                Text(stringResource(R.string.map_offline), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.map_no_position), color = SOSColors.TextSecondary)
             }
         }
-        Text("Carte illustrative — aucune donnée de démonstration géographique.", modifier = Modifier.align(Alignment.CenterHorizontally), color = SOSColors.TextSecondary)
+        Text(stringResource(R.string.map_demo), modifier = Modifier.align(Alignment.CenterHorizontally), color = SOSColors.TextSecondary)
     }
 }
 

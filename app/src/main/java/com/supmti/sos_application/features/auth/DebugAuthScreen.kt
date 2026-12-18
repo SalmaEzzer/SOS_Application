@@ -1,5 +1,7 @@
 package com.supmti.sos_application.features.auth
 
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,59 +56,60 @@ fun DebugAuthScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Diagnostic réseau (debug)", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(onClick = onBack) { Text("Retour") }
+            Text(stringResource(R.string.debug_title), style = MaterialTheme.typography.titleLarge)
+            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
         }
-        Text("URL : ${com.supmti.sos_application.BuildConfig.API_BASE_URL}")
-        Text("Session : ${sessionLabel(session)}")
+        Text(stringResource(R.string.debug_url, com.supmti.sos_application.BuildConfig.API_BASE_URL))
+        Text(stringResource(R.string.debug_session, sessionLabel(session)))
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Adresse e-mail de test") },
+            label = { Text(stringResource(R.string.debug_email)) },
             singleLine = true,
         )
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Mot de passe de test (12 caractères minimum)") },
+            label = { Text(stringResource(R.string.debug_password)) },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
         )
         Button(onClick = viewModel::checkHealth, modifier = Modifier.fillMaxWidth()) {
-            Text("Vérifier GET /health")
+            Text(stringResource(R.string.debug_health))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { viewModel.register(email.trim(), password) }, modifier = Modifier.weight(1f)) {
-                Text("Inscription")
+                Text(stringResource(R.string.debug_register))
             }
             OutlinedButton(onClick = { viewModel.login(email.trim(), password) }, modifier = Modifier.weight(1f)) {
-                Text("Connexion")
+                Text(stringResource(R.string.debug_login))
             }
         }
         OutlinedButton(onClick = viewModel::loadProfile, modifier = Modifier.fillMaxWidth()) {
-            Text("Charger GET /users/me")
+            Text(stringResource(R.string.debug_profile))
         }
         OutlinedButton(onClick = viewModel::refresh, modifier = Modifier.fillMaxWidth()) {
-            Text("Renouveler la session")
+            Text(stringResource(R.string.debug_refresh))
         }
         OutlinedButton(onClick = viewModel::logout, modifier = Modifier.fillMaxWidth()) {
-            Text("Déconnexion")
+            Text(stringResource(R.string.debug_logout))
         }
         when (val current = result) {
             UiState.Loading -> CircularProgressIndicator()
-            is UiState.Success -> Text(current.value)
+            is UiState.Success -> Text(stringResource(current.value))
             is UiState.Error -> Text(
-                AuthViewModel.messageFor(current.error),
+                stringResource(AuthViewModel.messageFor(current.error)),
                 color = MaterialTheme.colorScheme.error,
             )
         }
     }
 }
 
+@Composable
 private fun sessionLabel(session: SessionState): String = when (session) {
-    SessionState.Guest -> "Invité"
-    SessionState.Authenticated -> "Authentifié"
-    SessionState.SessionExpired -> "Session expirée"
+    SessionState.Guest -> stringResource(R.string.guest)
+    SessionState.Authenticated -> stringResource(R.string.signed_in)
+    SessionState.SessionExpired -> stringResource(R.string.expired)
 }

@@ -1,5 +1,6 @@
 package com.supmti.sos_application.core.navigation
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,67 +21,57 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PhoneInTalk
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.supmti.sos_application.R
+import com.supmti.sos_application.core.network.ApiClient
+import com.supmti.sos_application.features.profile.LogoutState
+import com.supmti.sos_application.features.profile.LogoutViewModel
+import com.supmti.sos_application.features.profile.ProfileScreen
+import com.supmti.sos_application.features.settings.*
+import androidx.compose.runtime.key
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import com.supmti.sos_application.SOSApplication
+import com.supmti.sos_application.core.network.SessionState
+import com.supmti.sos_application.features.auth.AccountAccess
+import com.supmti.sos_application.features.auth.canOpenPrivateArea
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.supmti.sos_application.BuildConfig
-import com.supmti.sos_application.R
-import com.supmti.sos_application.SOSApplication
-import com.supmti.sos_application.core.network.ApiClient
-import com.supmti.sos_application.core.network.SessionState
 import com.supmti.sos_application.core.ui.theme.SOSColors
 import com.supmti.sos_application.core.ui.theme.SOSDimensions
-import com.supmti.sos_application.features.auth.AccountAccess
-import com.supmti.sos_application.features.auth.DebugAuthScreen
+import com.supmti.sos_application.core.ui.theme.SOSTheme
 import com.supmti.sos_application.features.emergency.EmergencyScreen
+import com.supmti.sos_application.features.auth.DebugAuthScreen
 import com.supmti.sos_application.features.favorites.FavoritesScreen
 import com.supmti.sos_application.features.home.HomeScreen
 import com.supmti.sos_application.features.map.MapScreen
-import com.supmti.sos_application.features.profile.LogoutState
-import com.supmti.sos_application.features.profile.LogoutViewModel
-import com.supmti.sos_application.features.profile.ProfileScreen
-import com.supmti.sos_application.features.resources.CategoryApi
 import com.supmti.sos_application.features.resources.ComponentGalleryScreen
-import com.supmti.sos_application.features.resources.ResourceApi
-import com.supmti.sos_application.features.resources.ResourceDetailScreen
-import com.supmti.sos_application.features.resources.ResourceRepository
-import com.supmti.sos_application.features.resources.ResourceViewModel
 import com.supmti.sos_application.features.search.SearchScreen
-import com.supmti.sos_application.features.settings.ChangePasswordScreen
-import com.supmti.sos_application.features.settings.DeleteAccountScreen
-import com.supmti.sos_application.features.settings.LanguageViewModel
-import com.supmti.sos_application.features.settings.SecurityViewModel
-import com.supmti.sos_application.features.settings.SettingsScreen
 
 private object SOSRoutes {
     const val Home = "home"
@@ -88,16 +79,13 @@ private object SOSRoutes {
     const val Emergency = "emergency"
     const val Map = "map"
     const val Favorites = "favorites"
-    const val ComponentGallery = "component-gallery"
-    const val NetworkDebug = "network-debug"
     const val Profile = "profile"
     const val Settings = "settings"
-    const val Password = "change-password"
-    const val Delete = "delete-account"
-    const val ResourceDetail = "resource-detail"
+    const val Password = "password"
+    const val Delete = "delete"
+    const val ComponentGallery = "component-gallery"
+    const val NetworkDebug = "network-debug"
 }
-
-private fun SessionState.canOpenPrivateArea(): Boolean = this == SessionState.Authenticated || this == SessionState.SessionExpired
 
 private data class BottomDestination(
     val route: String,
@@ -110,73 +98,65 @@ fun SOSNavigation() {
     val navController = rememberNavController()
     val navEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navEntry?.destination?.route ?: SOSRoutes.Home
-
     val context = LocalContext.current
     val application = context.applicationContext as SOSApplication
     val client = application.apiClient
-    val logout: LogoutViewModel = viewModel(factory = object : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = LogoutViewModel() as T
-    })
+    val session by client.sessionManager.state.collectAsState()
+    val generation by client.sessionManager.generations.collectAsState()
+    val languages = viewModel { LanguageViewModel(application.languages, client) }
+    val security = viewModel { SecurityViewModel(client) }
+    val securityState by security.state.collectAsState()
+    val logout = viewModel { LogoutViewModel() }
     val result by logout.state.collectAsState()
     val notices = remember { SnackbarHostState() }
-    val session by client.sessionManager.state.collectAsState()
-
-    val security: SecurityViewModel = viewModel(factory = object : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = SecurityViewModel(client) as T
-    })
-    val languages: LanguageViewModel = viewModel(factory = object : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = LanguageViewModel(application.languages, client) as T
-    })
-    var generation = remember { mutableLongStateOf(0L) }
-
-    val resourceApi = remember { client.createService(ResourceApi::class.java) }
-    val categoryApi = remember { client.createService(CategoryApi::class.java) }
-    val resourceRepository = remember { ResourceRepository(resourceApi, categoryApi) }
-    val resourceViewModel = remember { ResourceViewModel(resourceRepository) }
-
-    fun openAccount(target: String) {
-        if (session.canOpenPrivateArea()) {
-            navController.navigate(target) { launchSingleTop = true }
-        } else {
-            navController.navigate(target)
+    fun openAccount(route: String) {
+        navController.navigate(route) {
+            popUpTo(SOSRoutes.Home)
+            launchSingleTop = true
         }
     }
-
-    val sessionNoticeMessage = when (result) {
-        LogoutState.Confirmed -> stringResource(R.string.profile_saved)
-        LogoutState.LocalOnly -> stringResource(R.string.profile_local_logout)
-        LogoutState.Failed -> stringResource(R.string.profile_logout_failed)
-        else -> null
+    LaunchedEffect(securityState.completed) {
+        val completed = securityState.completed ?: return@LaunchedEffect
+        if (client.sessionManager.state.value == SessionState.Guest) {
+            if (currentRoute != SOSRoutes.Emergency) {
+                if (completed == Operation.Password) openAccount(SOSRoutes.Profile)
+                else navController.popBackStack(SOSRoutes.Home, false)
+            }
+            notices.showSnackbar(context.getString(if (completed == Operation.Password)
+                R.string.password_done else R.string.delete_done))
+        }
+        security.reset()
     }
-
     LaunchedEffect(result) {
-        sessionNoticeMessage?.let {
-            notices.showSnackbar(it)
-            logout.consume()
+        if (result == LogoutState.Idle || result == LogoutState.Pending) return@LaunchedEffect
+        if (result != LogoutState.Failed && currentRoute in listOf(SOSRoutes.Profile, SOSRoutes.Settings)) {
+            navController.popBackStack(SOSRoutes.Home, false)
         }
+        val message = when (result) {
+            LogoutState.LocalOnly -> R.string.profile_local_logout
+            LogoutState.Failed -> R.string.profile_logout_failed
+            else -> null
+        }
+        if (message != null) notices.showSnackbar(context.getString(message))
+        logout.consume()
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(notices) },
         containerColor = SOSColors.Background,
         bottomBar = {
-            if (!currentRoute.startsWith(SOSRoutes.ResourceDetail)) {
-                SOSBottomNavigation(
-                    currentRoute = currentRoute,
-                    onNavigate = { destination ->
-                        navController.navigate(destination) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = currentRoute in listOf(SOSRoutes.Search, SOSRoutes.Map, SOSRoutes.Favorites)
-                            }
-                            launchSingleTop = true
-                            restoreState = true
+            SOSBottomNavigation(
+                currentRoute = currentRoute,
+                onNavigate = { destination ->
+                    navController.navigate(destination) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = currentRoute in listOf(SOSRoutes.Search, SOSRoutes.Map, SOSRoutes.Favorites)
                         }
-                    },
-                )
-            }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+            )
         },
     ) { innerPadding ->
         NavHost(
@@ -190,8 +170,6 @@ fun SOSNavigation() {
                     onOpenProfile = { navController.navigate(SOSRoutes.Profile) { launchSingleTop = true } },
                     onSearch = { navController.navigate(SOSRoutes.Search) },
                     onEmergency = { navController.navigate(SOSRoutes.Emergency) },
-                    viewModel = resourceViewModel,
-                    onResourceClick = { resourceId -> navController.navigate("${SOSRoutes.ResourceDetail}/$resourceId") },
                     onOpenComponents = if (BuildConfig.DEBUG) {
                         { navController.navigate(SOSRoutes.ComponentGallery) }
                     } else {
@@ -204,12 +182,7 @@ fun SOSNavigation() {
                     },
                 )
             }
-            composable(SOSRoutes.Search) {
-                SearchScreen(
-                    viewModel = resourceViewModel,
-                    onResourceClick = { resourceId -> navController.navigate("${SOSRoutes.ResourceDetail}/$resourceId") }
-                )
-            }
+            composable(SOSRoutes.Search) { SearchScreen() }
             composable(SOSRoutes.Emergency) { EmergencyScreen() }
             composable(SOSRoutes.Map) { MapScreen() }
             composable(SOSRoutes.Favorites) {
@@ -241,20 +214,12 @@ fun SOSNavigation() {
                         LaunchedEffect(Unit) {
                             if (navController.currentDestination?.route == route) navController.popBackStack()
                         }
-                    } else key(generation.longValue) {
+                    } else key(generation) {
                         val back: () -> Unit = { navController.popBackStack() }
-                        if (route == SOSRoutes.Password) ChangePasswordScreen(security, generation.longValue, back)
-                        else DeleteAccountScreen(security, generation.longValue, back)
+                        if (route == SOSRoutes.Password) ChangePasswordScreen(security, generation, back)
+                        else DeleteAccountScreen(security, generation, back)
                     }
                 }
-            }
-            composable("${SOSRoutes.ResourceDetail}/{resourceId}") { backStackEntry ->
-                val resourceId = backStackEntry.arguments?.getString("resourceId") ?: ""
-                ResourceDetailScreen(
-                    resourceId = resourceId,
-                    viewModel = resourceViewModel,
-                    onBack = { navController.popBackStack() }
-                )
             }
             if (BuildConfig.DEBUG) {
                 composable(SOSRoutes.ComponentGallery) { ComponentGalleryScreen() }
@@ -349,7 +314,7 @@ fun SOSBottomNavigation(
                         Icon(Icons.Outlined.PhoneInTalk, contentDescription = stringResource(R.string.sos_label), modifier = Modifier.size(28.dp))
                     }
                 }
-                Text("SOS", color = SOSColors.Emergency, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.auth_brand), color = SOSColors.Emergency, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -363,3 +328,11 @@ private fun sosNavigationItemColors() = NavigationBarItemDefaults.colors(
     unselectedTextColor = SOSColors.TextSecondary,
     indicatorColor = Color.Transparent,
 )
+
+@Preview(showBackground = true)
+@Composable
+private fun SOSBottomNavigationPreview() {
+    SOSTheme {
+        SOSBottomNavigation(currentRoute = "home", onNavigate = {})
+    }
+}
