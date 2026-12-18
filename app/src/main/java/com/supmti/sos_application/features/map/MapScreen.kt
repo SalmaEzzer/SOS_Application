@@ -36,29 +36,33 @@ import com.supmti.sos_application.core.ui.theme.SOSSpacing
 import com.supmti.sos_application.features.emergency.EmergencyApi
 
 @Composable
-fun MapScreen(modifier: Modifier = Modifier) {
+fun MapScreen(modifier: Modifier = Modifier, onResourceClick: ((String) -> Unit)? = null) {
     // LocalizedContent supplies a configuration context, which need not wrap the Activity.
     val host = LocalActivity.current as? ComponentActivity
         ?: generateSequence(LocalView.current.context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<ComponentActivity>().firstOrNull()
     if (host == null) {
-        MapContent(modifier, null)
+        MapContent(modifier, null, onResourceClick)
     } else {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides host) {
-            MapContent(modifier, host)
+            MapContent(modifier, host, onResourceClick)
         }
     }
 }
 
 @Composable
-private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
+private fun MapContent(modifier: Modifier, activity: ComponentActivity?, onResourceClick: ((String) -> Unit)?) {
     val context = LocalContext.current
     val app = context.applicationContext as SOSApplication
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val locale = if (arabic) "ar-MA" else "fr-MA"
     val api = remember(app) { app.apiClient.createService(EmergencyApi::class.java) }
     val model = viewModel<MapViewModel>(key = "map-" + locale) {
-        MapViewModel(AndroidPositionSource(app), api, locale)
+        val nearby = NearbyRepository(app.apiClient.createService(NearbyApi::class.java))
+        MapViewModel(AndroidPositionSource(app), api, locale, loadMarkers = { point, _ ->
+            if (app.locationGrant() == LocationAccess.NONE) throw SecurityException()
+            nearby.nearest(point)
+        })
     }
     val state by model.state.collectAsState()
     val permissions = remember(app) { app.declaredLocationPermissions() }
@@ -87,6 +91,13 @@ private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
     ) {
         SOSTopBar(stringResource(R.string.sos_map_title))
         LibertyMap(model, state)
+        state.overlay.selected?.let { marker ->
+            if (onResourceClick != null) {
+                SOSSecondaryButton(stringResource(R.string.sos_map_detail), {
+                    onResourceClick(marker.resourceId.toString())
+                })
+            }
+        }
         when (state.nearby) {
             NearbyStatus.LOADING -> SOSLoadingState(stringResource(R.string.sos_nearby_loading))
             NearbyStatus.ERROR -> SOSErrorState(stringResource(R.string.sos_nearby_error), model::refreshMarkers)
@@ -99,7 +110,7 @@ private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
         Surface(color = SOSColors.LightGreen, shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(SOSSpacing.Default), verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                 Text(stringResource(R.string.sos_map_auto), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.sos_map_privacy), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.sos_map_nearby_privacy), style = MaterialTheme.typography.bodyMedium)
                 val position = state.position
                 if (position == PositionState.Searching) {
                     SOSLoadingState(stringResource(R.string.sos_map_loading))
@@ -121,7 +132,7 @@ private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
                         }, Modifier.fillMaxWidth())
                     }
                     SOSPrimaryButton(
-                        stringResource(R.string.sos_map_locate),
+                        stringResource(R.string.sos_map_nearby_locate),
                         {
                             val declared = android.Manifest.permission.ACCESS_COARSE_LOCATION in permissions
                             model.locate(context.locationGrant(), declared)

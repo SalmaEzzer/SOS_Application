@@ -1,96 +1,159 @@
 package com.sos.backend.nearby;
 
-import com.sos.backend.location.dto.NearbySearchQuery;
-import java.util.Map;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
 
-import static org.junit.jupiter.api.Assertions.*;
-
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:postgresql://localhost:${sos.test.port:55432}/sos_auth_test",
+        "spring.datasource.username=sos_test",
+        "spring.datasource.password=auth-test-only"
+})
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "sos.integration", matches = "true")
+@Transactional
 class NearbyRankingTest {
-    private static final String CATEGORY = "00000000-0000-0000-0000-000000000001";
-    private static final String INPUT = """
-            with eligible as (
-                select lpad(n::text, 32, '0')::uuid id, latitude, longitude,
-                       case when n = 1 then 'Z' else 'A' end as name, n as updated_at,
-                       case when n = 2 then array['00000000-0000-0000-0000-000000000001'::uuid]
-                            else array[]::uuid[] end as category_ids
-                from (values (2,0,0), (1,0,0), (3,0,0.001), (4,null,0), (5,0,null),
-                             (6,0,-179.9999), (7,90,175), (8,91,0), (9,0,181), (10,0,1))
-                     p(n,latitude,longitude) where n <> :excludedId
-            )
-            """;
-    private final NamedParameterJdbcTemplate db = new NamedParameterJdbcTemplate(
-            new DriverManagerDataSource("jdbc:postgresql://localhost:"
-                    + Integer.getInteger("sos.test.port", 55432) + "/sos_auth_test",
-                    "sos_test", "auth-test-only"));
+    @Autowired JdbcTemplate db;
+    @Autowired MockMvc mvc;
+    private final UUID region = UUID.randomUUID();
+    private final UUID city = UUID.randomUUID();
+    private final UUID category = UUID.randomUUID();
+    private final UUID first = new UUID(0, 1);
+    private final UUID second = new UUID(0, 2);
+    private final UUID third = new UUID(0, 3);
 
-    private NearbyRanking.Result page(String sort, String category, int index) {
-        return NearbyRanking.search(db, INPUT, Map.of("excludedId", 0), NearbySearchQuery.parse("0", "0", "100",
-                category, Integer.toString(index), "1", sort));
+    @BeforeEach void setup() {
+        db.update("insert into sos.regions(id,code) values (?,?)", region, "N" + region.toString().substring(0, 12));
+        db.update("insert into sos.cities(id,region_id,code) values (?,?,?)", city, region, city.toString());
+        db.update("insert into sos.region_translations(region_id,locale,name) values (?,'fr-MA','R')", region);
+        db.update("insert into sos.city_translations(city_id,locale,name) values (?,'fr-MA','C')", city);
+        db.update("insert into sos.categories(id,code) values (?,?)", category, category.toString());
+        db.update("insert into sos.category_translations(category_id,locale,name) values (?,'fr-MA','K')", category);
+        insert(first, 0d, 0d, "Z");
+        insert(second, 0d, 0d, "A");
+        insert(third, 0d, 0.001, "B");
+        insert(UUID.randomUUID(), null, null, "Absent");
+        insert(UUID.randomUUID(), 0d, 1d, "Far");
+        db.update("insert into sos.resource_categories(resource_id,category_id) values (?,?)", second, category);
+        db.update("insert into sos.resource_translations(resource_id,locale,name) values (?,'ar-MA','اختبار')", first);
     }
 
-    @Test void orderAndTotals() {
-        var first = page(null, null, 0);
-        assertEquals(3, first.total());
-        assertEquals(new NearbyRanking.Hit(new UUID(0, 1), 0), first.hits().getFirst());
-        assertEquals(new UUID(0, 2), page(null, null, 1).hits().getFirst().id());
-        var distant = page("distanceKm,desc", null, 0);
-        assertEquals(0.111195, distant.hits().getFirst().distanceKm(), 0.000001);
-        var beyond = page(null, null, Integer.MAX_VALUE);
-        assertEquals(3, beyond.total());
-        assertTrue(beyond.hits().isEmpty());
+    private void insert(UUID id, Double lat, Double lon, String name) {
+        db.update("""
+                insert into sos.resources(id,city_id,publication_status,moderation_status,latitude,longitude,published_at)
+                values (?,?,'PUBLISHED','APPROVED',?,?,now())
+                """, id, city, lat, lon);
+        db.update("insert into sos.resource_translations(resource_id,locale,name) values (?,'fr-MA',?)", id, name);
     }
 
-    @Test void categoryBeforePagingAndEmpty() {
-        assertEquals(1, page(null, CATEGORY, 0).total());
-        assertEquals(new UUID(0, 2), page(null, CATEGORY, 0).hits().getFirst().id());
-        assertEquals(0, page(null, new UUID(0, 8).toString(), 0).total());
+    private MockHttpServletRequestBuilder search(String lat, String lon, String radius) {
+        return get("/api/v1/locations/nearby").param("latitude", lat).param("longitude", lon).param("radiusKm", radius);
     }
 
-    @Test void otherSorts() {
-        assertEquals(new UUID(0, 2), page("name,asc", null, 0).hits().getFirst().id());
-        assertEquals(new UUID(0, 1), page("name,desc", null, 0).hits().getFirst().id());
-        assertEquals(new UUID(0, 3), page("updatedAt,desc", null, 0).hits().getFirst().id());
-        assertEquals(new UUID(0, 1), page("updatedAt,asc", null, 0).hits().getFirst().id());
+    @Test void guestDistanceAndPage() throws Exception {
+        mvc.perform(search("0","0","100").param("size","1")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.hasNext").value(true))
+                .andExpect(jsonPath("$.content[0].id").value(first.toString()))
+                .andExpect(jsonPath("$.content[0].distanceKm").value(0.0))
+                .andExpect(jsonPath("$.content[0].city.name").value("C"));
+        mvc.perform(search("0","0","100").param("size","1").param("page","1"))
+                .andExpect(jsonPath("$.content[0].id").value(second.toString()));
+        mvc.perform(search("0","0","100").param("size","50").param("page","2147483647"))
+                .andExpect(jsonPath("$.page.totalElements").value(3)).andExpect(jsonPath("$.content").isEmpty());
     }
 
-    @Test void minimumRadiusPolesAndAntimeridian() {
-        for (String[] point : new String[][] {{"0","0","2"}, {"90","-5","1"}, {"0","180","1"}, {"-90","0","0"}}) {
-            var result = NearbyRanking.search(db, INPUT, Map.of("excludedId", 0), NearbySearchQuery.parse(
-                    point[0], point[1], "0.1", null, null, null, null));
-            assertEquals(Integer.parseInt(point[2]), result.total());
-        }
+    @Test void unroundedRadius() throws Exception {
+        mvc.perform(search("0","0","0.111195")).andExpect(jsonPath("$.page.totalElements").value(2));
+        mvc.perform(search("0","0","0.111196").param("sort","distanceKm,desc"))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].id").value(third.toString()))
+                .andExpect(jsonPath("$.content[1].id").value(first.toString()));
     }
 
-    @Test void catalogueExclusionsPrecedeCountAndLimit() {
-        var result = NearbyRanking.search(db, INPUT, Map.of("excludedId", 1),
-                NearbySearchQuery.parse("0", "0", "100", null, null, "1", null));
-        assertEquals(2, result.total());
-        assertEquals(new UUID(0, 2), result.hits().getFirst().id());
+    @Test void categoryBeforePaging() throws Exception {
+        mvc.perform(search("0","0","1").param("categoryId",category.toString()).param("size","1"))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(second.toString()));
+        mvc.perform(search("0","0","1").param("categoryId",UUID.randomUUID().toString()))
+                .andExpect(jsonPath("$.content").isEmpty());
     }
 
-    @Test void rankingCannotOverrideCatalogueParameters() {
-        var query = NearbySearchQuery.parse("0", "0", "1", null, null, null, null);
-        for (var key : new String[]{"lat", "lon", "category", "radius", "size", "offset"}) {
-            assertThrows(IllegalArgumentException.class,
-                    () -> NearbyRanking.search(db, INPUT, Map.of(key, 7), query));
-        }
+    @Test void inactiveCity() throws Exception {
+        db.update("update sos.cities set is_active=false where id=?", city);
+        mvc.perform(search("0","0","1")).andExpect(jsonPath("$.page.totalElements").value(0));
     }
 
-    @Test void radiusUsesUnroundedDistanceAndPageTiesAreStable() {
-        // One thousandth of a degree at the equator is about 0.11119508 km.
-        for (var radius : new String[]{"0.111195", "0.111196"}) {
-            var query = NearbySearchQuery.parse("0", "0", radius, null, "0", "50", "distanceKm,desc");
-            var result = NearbyRanking.search(db, INPUT, Map.of("excludedId", 0), query);
-            assertEquals(radius.equals("0.111195") ? 2 : 3, result.total());
-            assertEquals(result.total(), result.hits().size());
-            assertEquals(new UUID(0, 1), result.hits().get(result.hits().size() - 2).id());
-            assertEquals(new UUID(0, 2), result.hits().getLast().id());
-        }
+    @Test void inactiveRegion() throws Exception {
+        db.update("update sos.regions set is_active=false where id=?", region);
+        mvc.perform(search("0","0","1")).andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test void nonPublicRowsNeverCount() throws Exception {
+        db.update("update sos.resources set publication_status='DRAFT' where id=?", first);
+        db.update("update sos.resources set publication_status='SUSPENDED',moderation_status='REJECTED' where id=?", second);
+        db.update("update sos.resources set publication_status='ARCHIVED',archived_at=now() where id=?", third);
+        mvc.perform(search("0","0","1")).andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test void localizedNamesAndSorts() throws Exception {
+        mvc.perform(search("0","0","1").header("Accept-Language","ar-MA"))
+                .andExpect(jsonPath("$.content[0].name").value("اختبار"))
+                .andExpect(jsonPath("$.content[1].name").value("A"));
+        mvc.perform(search("0","0","1").param("sort","name,asc")).andExpect(jsonPath("$.content[0].name").value("A"));
+        mvc.perform(search("0","0","1").param("sort","name,desc")).andExpect(jsonPath("$.content[0].name").value("Z"));
+        db.update("update sos.resources set updated_at=now()-interval '1 day' where id=?", third);
+        mvc.perform(search("0","0","1").param("sort","updatedAt,asc")).andExpect(jsonPath("$.content[0].name").value("B"));
+        mvc.perform(search("0","0","1").param("sort","updatedAt,desc")).andExpect(jsonPath("$.content[0].name").value("Z"));
+    }
+
+    @Test void geographicBoundaries() throws Exception {
+        insert(UUID.randomUUID(), 90d, 175d, "Pole");
+        insert(UUID.randomUUID(), 0d, -179.9999, "Date line");
+        mvc.perform(search("90","-5","0.1")).andExpect(jsonPath("$.page.totalElements").value(1));
+        mvc.perform(search("0","180","0.1")).andExpect(jsonPath("$.page.totalElements").value(1));
+        mvc.perform(search("-90","0","0.1")).andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test void detailUsesSamePublicVisibilityAndLocale() throws Exception {
+        String detail = "/api/v1/resources/" + first;
+        mvc.perform(get(detail).header("Accept-Language", "ar-MA"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(first.toString()))
+                .andExpect(jsonPath("$.name").value("اختبار"))
+                .andExpect(jsonPath("$.coordinates.latitude").value(0.0))
+                .andExpect(jsonPath("$.feeStatus").value("UNKNOWN"));
+        db.update("update sos.regions set is_active=false where id=?", region);
+        mvc.perform(get(detail)).andExpect(status().isNotFound());
+    }
+
+    @Test void filtersBeforePageAndKeepsArabicFallback() throws Exception {
+        db.update("update sos.resources set publication_status='DRAFT' where id=?", first);
+        mvc.perform(search("0","0","1").param("size","1").header("Accept-Language","ar-MA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(second.toString()))
+                .andExpect(jsonPath("$.content[0].name").value("A"));
+    }
+
+    @Test void rejectsInvalidInput() throws Exception {
+        mvc.perform(search("91","0","1")).andExpect(status().isBadRequest());
+        mvc.perform(search("0","0","0.09")).andExpect(status().isBadRequest());
+        mvc.perform(search("0","0","1").param("sort","other")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/locations/nearby")).andExpect(status().isBadRequest());
     }
 }

@@ -220,7 +220,7 @@ class MapDeviceTest {
             if (scenario == "denial") {
                 assertEquals(LocationAccess.NONE, app.locationGrant())
                 for (target in listOf(PositionState.Denied, PositionState.SettingsRequired)) {
-                    click("Utiliser ma position")
+                    click("Utiliser ma position et rechercher")
                     click("permission_deny_button", "permission_deny_and_dont_ask_again_button",
                         "Don’t allow", "Don't allow", "Ne pas autoriser")
                     for (i in 1..30) {

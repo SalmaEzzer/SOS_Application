@@ -70,7 +70,12 @@ import com.supmti.sos_application.features.auth.DebugAuthScreen
 import com.supmti.sos_application.features.favorites.FavoritesScreen
 import com.supmti.sos_application.features.home.HomeScreen
 import com.supmti.sos_application.features.map.MapScreen
+import com.supmti.sos_application.features.resources.CategoryApi
 import com.supmti.sos_application.features.resources.ComponentGalleryScreen
+import com.supmti.sos_application.features.resources.ResourceApi
+import com.supmti.sos_application.features.resources.ResourceDetailScreen
+import com.supmti.sos_application.features.resources.ResourceRepository
+import com.supmti.sos_application.features.resources.ResourceViewModel
 import com.supmti.sos_application.features.search.SearchScreen
 
 private object SOSRoutes {
@@ -78,6 +83,7 @@ private object SOSRoutes {
     const val Search = "search"
     const val Emergency = "emergency"
     const val Map = "map"
+    const val ResourceDetail = "resource-detail"
     const val Favorites = "favorites"
     const val Profile = "profile"
     const val Settings = "settings"
@@ -184,7 +190,21 @@ fun SOSNavigation() {
             }
             composable(SOSRoutes.Search) { SearchScreen() }
             composable(SOSRoutes.Emergency) { EmergencyScreen() }
-            composable(SOSRoutes.Map) { MapScreen() }
+            composable(SOSRoutes.Map) {
+                MapScreen(onResourceClick = { id ->
+                    navController.navigate("${SOSRoutes.ResourceDetail}/$id") { launchSingleTop = true }
+                })
+            }
+            composable("${SOSRoutes.ResourceDetail}/{resourceId}") { entry ->
+                val resourceId = entry.arguments?.getString("resourceId") ?: return@composable
+                val details = viewModel<ResourceViewModel> {
+                    ResourceViewModel(ResourceRepository(
+                        client.createService(ResourceApi::class.java),
+                        client.createService(CategoryApi::class.java),
+                    ))
+                }
+                ResourceDetailScreen(resourceId, details, onBack = { navController.popBackStack() })
+            }
             composable(SOSRoutes.Favorites) {
                 PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) {
                     FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) })

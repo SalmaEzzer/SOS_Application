@@ -1,0 +1,16 @@
+<resources>
+    <string name="loading_details">Chargement des détails...</string>
+    <string name="error_connection">Erreur de connexion</string>
+    <string name="resource_detail_title">Détail de la ressource</string>
+    <string name="localization">Localisation</string>
+    <string name="city_label">Ville : %1$s (%2$s)</string>
+    <string name="address_label">Adresse : %1$s</string>
+    <string name="contacts">Contacts</string>
+    <string name="no_contacts">Aucun contact public disponible.</string>
+    <string name="opening_hours">Horaires d\'ouverture</string>
+    <string name="no_hours">Horaires non renseignés.</string>
+    <string name="day_format">Jour %1$d : de %2$s à %3$s</string>
+    <string name="sos_map_detail">Voir la fiche de la ressource</string>
+    <string name="sos_map_nearby_privacy">La recherche envoie votre position à SOS. Jusqu’à 50 ressources dans un rayon de 5 km.</string>
+    <string name="sos_map_nearby_locate">Utiliser ma position et rechercher</string>
+</resources>
