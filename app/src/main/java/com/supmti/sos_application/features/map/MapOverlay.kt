@@ -12,6 +12,15 @@ class MapMarker(
     val categoryIds: Set<UUID> = emptySet(),
     val distanceKm: Double? = null,
 ) {
+    companion object {
+        fun fromNullable(resourceId: UUID, latitude: Double?, longitude: Double?, title: String?,
+                         categoryIds: Set<UUID>, distanceKm: Double?): MapMarker? {
+            val point = Coordinates(latitude ?: return null, longitude ?: return null)
+            if (!point.valid() || title.isNullOrBlank()) return null
+            if (distanceKm != null && (!distanceKm.isFinite() || distanceKm < 0)) return null
+            return MapMarker(resourceId, point, title, categoryIds, distanceKm)
+        }
+    }
     init {
         require(destination.valid())
         require(title.isNotBlank())

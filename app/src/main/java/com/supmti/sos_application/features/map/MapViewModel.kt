@@ -18,15 +18,21 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 data class ManualArea(val region: String, val city: String?, val regionId: String? = null, val cityId: String? = null)
 
+enum class NearbyStatus { IDLE, LOADING, EMPTY, READY, ERROR }
+enum class DirectoryFailure { NETWORK, OTHER }
+
 data class MapUiState(
+    val nearby: NearbyStatus = NearbyStatus.IDLE,
     val overlay: MapOverlay = MapOverlay(),
     val position: PositionState = PositionState.Idle,
     val area: ManualArea? = null,
     val regions: List<RegionDto> = emptyList(),
     val cities: List<CityDto> = emptyList(),
     val loading: Boolean = false,
-    val directoryError: Boolean = false,
-)
+    val directoryFailure: DirectoryFailure? = null,
+) {
+    val directoryError get() = directoryFailure != null
+}
 
 class MapViewModel(
     private val source: PositionSource,
@@ -34,11 +40,13 @@ class MapViewModel(
     private val locale: String = "fr-MA",
     private val timeoutMillis: Long = 15_000L,
     private val testScope: CoroutineScope? = null,
+    private val loadMarkers: (suspend (Coordinates, String) -> List<MapMarker>)? = null,
 ) : ViewModel() {
     private val scope get() = testScope ?: viewModelScope
     private val mutable = MutableStateFlow(MapUiState())
     val state = mutable.asStateFlow()
     private var search: Job? = null
+    private var markers: Job? = null
     private var directory: Job? = null
 
     internal fun updateOverlay(change: MapOverlay.() -> MapOverlay) {
@@ -53,6 +61,7 @@ class MapViewModel(
 
     fun locate(access: LocationAccess, declared: Boolean) {
         search?.cancel()
+        clearMarkers()
         when {
             !declared -> position(PositionState.NotDeclared)
             access == LocationAccess.NONE -> position(PositionState.RequestPermission)
@@ -96,15 +105,51 @@ class MapViewModel(
                     it.copy(position = outcome, area = null, overlay = it.overlay.replace(emptyList()))
                 } else it.copy(position = outcome)
             }
+            if (outcome is PositionState.Located) refreshMarkers()
+        }
+    }
+
+    private fun clearMarkers() {
+        if (loadMarkers == null) return
+        markers?.cancel()
+        mutable.update { it.copy(nearby = NearbyStatus.IDLE, overlay = it.overlay.replace(emptyList())) }
+    }
+
+    internal fun refreshMarkers() {
+        val load = loadMarkers ?: return
+        val fix = state.value.position as? PositionState.Located ?: return
+        markers?.cancel()
+        mutable.update { it.copy(nearby = NearbyStatus.LOADING) }
+        markers = scope.launch {
+            val result = try {
+                withTimeoutOrNull(timeoutMillis) { load(fix.coordinates, locale) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            currentCoroutineContext().ensureActive()
+            mutable.update {
+                if (it.position !== fix) return@update it
+                val overlay = it.overlay.replace(result.orEmpty())
+                val status = when {
+                    result == null -> NearbyStatus.ERROR
+                    overlay.visible.isEmpty() -> NearbyStatus.EMPTY
+                    else -> NearbyStatus.READY
+                }
+                it.copy(nearby = status, overlay = overlay)
+            }
         }
     }
 
     fun cancel() {
+        clearMarkers()
         search?.cancel()
         position(PositionState.Cancelled)
     }
 
     fun leaveForeground() {
+        clearMarkers()
         search?.cancel()
         if (state.value.position is PositionState.Located || state.value.position == PositionState.Searching) {
             position(PositionState.Idle)
@@ -113,15 +158,20 @@ class MapViewModel(
 
     private fun load(block: suspend () -> Unit) {
         directory?.cancel()
-        mutable.update { it.copy(loading = true, directoryError = false) }
+        mutable.update { it.copy(loading = true, directoryFailure = null) }
         directory = scope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                mutable.update { it.copy(loading = false, directoryError = true) }
+                val failure = when (error) {
+                    is java.net.SocketException, is java.net.SocketTimeoutException,
+                    is java.net.UnknownHostException, is javax.net.ssl.SSLException -> DirectoryFailure.NETWORK
+                    else -> DirectoryFailure.OTHER
+                }
+                mutable.update { it.copy(loading = false, directoryFailure = failure) }
             }
         }
     }
@@ -138,6 +188,7 @@ class MapViewModel(
     fun selectRegion(region: RegionDto) {
         val client = api ?: return
         if (region !in state.value.regions) return
+        clearMarkers()
         search?.cancel()
         mutable.update { it.copy(position = PositionState.Idle, cities = emptyList(), overlay = it.overlay.replace(emptyList()),
             area = ManualArea(region.name, null, region.id)) }
@@ -161,6 +212,7 @@ class MapViewModel(
         val current = state.value
         val regionId = current.area?.regionId ?: return
         if (city != null && (city !in current.cities || city.region.id != regionId)) return
+        clearMarkers()
         search?.cancel()
         mutable.update { it.copy(position = PositionState.Idle, overlay = it.overlay.replace(emptyList()),
             area = it.area?.copy(city = city?.name, cityId = city?.id)) }
@@ -169,9 +221,10 @@ class MapViewModel(
     // Free text is a local preference, never a backend ID or a geocoded position.
     fun useText(region: String, city: String) {
         if (region.isBlank() || region.length > 160 || city.length > 160) return
+        clearMarkers()
         search?.cancel()
         directory?.cancel()
         mutable.update { it.copy(position = PositionState.Idle, area = ManualArea(region.trim(), city.trim().ifBlank { null }),
-            cities = emptyList(), loading = false, directoryError = false, overlay = it.overlay.replace(emptyList())) }
+            cities = emptyList(), loading = false, directoryFailure = null, overlay = it.overlay.replace(emptyList())) }
     }
 }

@@ -23,6 +23,8 @@ import com.supmti.sos_application.features.emergency.EmergencyViewModel
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -149,6 +151,31 @@ class MapDeviceTest {
         fail("Missing action ${labels.first()}")
     }
 
+    private fun awaitTestRegion(states: StateFlow<MapUiState>, timeoutMs: Long = 35_000) {
+        val state = runBlocking {
+            withTimeoutOrNull(timeoutMs) { states.first { !it.loading } }
+        } ?: throw AssertionError("Regions still loading after $timeoutMs ms")
+        when (state.directoryFailure) {
+            DirectoryFailure.NETWORK -> fail("Network failure while loading regions")
+            DirectoryFailure.OTHER -> fail("Region directory failed (HTTP, decoding or other error)")
+            null -> assertTrue("Directory loaded but test region PHASE9 is missing",
+                state.regions.any { it.code == "PHASE9" })
+        }
+    }
+
+    @Test fun regionDiagnostics() {
+        fun diagnostic(state: MapUiState): String? {
+            val states = kotlinx.coroutines.flow.MutableStateFlow(state)
+            return assertThrows(AssertionError::class.java) { awaitTestRegion(states, 250) }.message
+        }
+        assertEquals("Regions still loading after 250 ms", diagnostic(MapUiState(loading = true)))
+        assertEquals("Network failure while loading regions",
+            diagnostic(MapUiState(directoryFailure = DirectoryFailure.NETWORK)))
+        assertEquals("Region directory failed (HTTP, decoding or other error)",
+            diagnostic(MapUiState(directoryFailure = DirectoryFailure.OTHER)))
+        assertEquals("Directory loaded but test region PHASE9 is missing", diagnostic(MapUiState()))
+    }
+
     @Test fun mapScenario() {
         val scenario = args.getString("scenario")
         assumeTrue(scenario in listOf("fr", "ar", "offline", "screen", "denial", "markers"))
@@ -160,7 +187,7 @@ class MapDeviceTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { activity ->
             lateinit var model: MapViewModel
             activity.onActivity { host ->
-                model = MapViewModel(AndroidPositionSource(app))
+                if (!fullScreen) model = MapViewModel(AndroidPositionSource(app))
                 host.setContent {
                     CompositionLocalProvider(
                         LocalConfiguration provides config,
@@ -228,8 +255,8 @@ class MapDeviceTest {
                 }
                 assertEquals(0L, rendered.count)
             }
-            Thread.sleep(if (scenario == "offline") 1000 else 12000)
-            if (scenario == "screen") assertTrue(model.state.value.regions.any { it.code == "PHASE9" })
+            if (scenario == "screen") awaitTestRegion(model.state)
+            else Thread.sleep(if (scenario == "offline") 1000 else 12000)
             val screenshot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
             app.openFileOutput("map-$scenario.png", 0).use {
                 screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)

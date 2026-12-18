@@ -87,6 +87,15 @@ private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
     ) {
         SOSTopBar(stringResource(R.string.sos_map_title))
         LibertyMap(model, state)
+        when (state.nearby) {
+            NearbyStatus.LOADING -> SOSLoadingState(stringResource(R.string.sos_nearby_loading))
+            NearbyStatus.ERROR -> SOSErrorState(stringResource(R.string.sos_nearby_error), model::refreshMarkers)
+            NearbyStatus.EMPTY, NearbyStatus.READY -> {
+                if (state.nearby == NearbyStatus.EMPTY) Text(stringResource(R.string.sos_nearby_empty))
+                SOSSecondaryButton(stringResource(R.string.sos_nearby_refresh), model::refreshMarkers)
+            }
+            NearbyStatus.IDLE -> Unit
+        }
         Surface(color = SOSColors.LightGreen, shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(SOSSpacing.Default), verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                 Text(stringResource(R.string.sos_map_auto), style = MaterialTheme.typography.titleMedium)

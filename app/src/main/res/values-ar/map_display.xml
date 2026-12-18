@@ -9,4 +9,8 @@
     <string name="sos_map_no_app">لا يوجد تطبيق متوافق لعرض هذه الوجهة.</string>
     <string name="sos_map_external_blocked">منع أندرويد فتح الوجهة.</string>
     <string name="sos_map_bad_destination">إحداثيات الوجهة غير صالحة.</string>
+    <string name="sos_nearby_loading">جارٍ البحث عن الموارد القريبة…</string>
+    <string name="sos_nearby_error">تعذر تحميل الموارد القريبة.</string>
+    <string name="sos_nearby_empty">لا توجد موارد قريبة تطابق البحث.</string>
+    <string name="sos_nearby_refresh">تحديث الموارد القريبة</string>
 </resources>
