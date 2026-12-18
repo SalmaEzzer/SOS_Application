@@ -50,7 +50,6 @@ internal fun EmergencyRoute(api: EmergencyApi, modifier: Modifier = Modifier) {
     }
     val state by model.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val view = LocalView.current
     LaunchedEffect(state.contacts) {
         while (state.contacts.isNotEmpty()) {
@@ -125,7 +124,7 @@ internal fun EmergencyRoute(api: EmergencyApi, modifier: Modifier = Modifier) {
                     model.checkAndDial(contact) { number ->
                         if (!view.isAttachedToWindow || !view.hasWindowFocus()) false
                         else try {
-                            context.startActivity(dialIntent(number))
+                            view.context.startActivity(dialIntent(number))
                             true
                         } catch (_: ActivityNotFoundException) {
                             false

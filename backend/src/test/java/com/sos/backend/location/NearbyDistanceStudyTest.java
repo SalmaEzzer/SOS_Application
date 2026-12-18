@@ -9,6 +9,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 /** Numerical experiment only. Synthetic points, no catalogue tables or production query. */
 @EnabledIfSystemProperty(named = "sos.integration", matches = "true")
 class NearbyDistanceStudyTest {
+    private static final String TEST_URL = "jdbc:postgresql://localhost:"
+            + Integer.getInteger("sos.test.port", 55432) + "/sos_auth_test";
     @Test
     void stablePagesAfterRadiusAndBeforeRounding() throws Exception {
         String sql = """
@@ -25,7 +27,7 @@ class NearbyDistanceStudyTest {
                 where km <= ? order by km, id limit 2 offset ?
                 """;
         try (var connection = DriverManager.getConnection(
-                "jdbc:postgresql://localhost:55432/sos_auth_test", "sos_test", "auth-test-only");
+                TEST_URL, "sos_test", "auth-test-only");
              var query = connection.prepareStatement(sql)) {
             int[] expected = {1, 7, 3, 4, 5, 2, 6};
             for (double radius : new double[]{0.1, 0.11119, 0.11120, 100, 11000}) {
@@ -74,7 +76,7 @@ class NearbyDistanceStudyTest {
                 from terms order by km, id
                 """;
         try (var connection = DriverManager.getConnection(
-                "jdbc:postgresql://localhost:55432/sos_auth_test", "sos_test", "auth-test-only");
+                TEST_URL, "sos_test", "auth-test-only");
              var statement = connection.createStatement();
              var rows = statement.executeQuery(sql)) {
             int[] ids = {1, 5, 2, 4, 3, 6};

@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -34,6 +37,21 @@ import com.supmti.sos_application.features.emergency.EmergencyApi
 
 @Composable
 fun MapScreen(modifier: Modifier = Modifier) {
+    // LocalizedContent supplies a configuration context, which need not wrap the Activity.
+    val host = LocalActivity.current as? ComponentActivity
+        ?: generateSequence(LocalView.current.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<ComponentActivity>().firstOrNull()
+    if (host == null) {
+        MapContent(modifier, null)
+    } else {
+        CompositionLocalProvider(LocalActivityResultRegistryOwner provides host) {
+            MapContent(modifier, host)
+        }
+    }
+}
+
+@Composable
+private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
     val context = LocalContext.current
     val app = context.applicationContext as SOSApplication
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
@@ -43,11 +61,10 @@ fun MapScreen(modifier: Modifier = Modifier) {
         MapViewModel(AndroidPositionSource(app), api, locale)
     }
     val state by model.state.collectAsState()
-    val activity = LocalActivity.current
     val permissions = remember(app) { app.declaredLocationPermissions() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val retry = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+    val launcher = if (activity == null) null else rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val retry = ActivityCompat.shouldShowRequestPermissionRationale(
             activity, android.Manifest.permission.ACCESS_COARSE_LOCATION,
         )
         model.permissionResult(context.locationGrant(), retry)
@@ -88,7 +105,7 @@ fun MapScreen(modifier: Modifier = Modifier) {
                         else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
                         SOSSecondaryButton(stringResource(R.string.sos_map_settings), {
                             try {
-                                context.startActivity(settings)
+                                (activity ?: context).startActivity(settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             } catch (_: android.content.ActivityNotFoundException) {
                                 model.cancel()
                             }
@@ -99,10 +116,10 @@ fun MapScreen(modifier: Modifier = Modifier) {
                         {
                             val declared = android.Manifest.permission.ACCESS_COARSE_LOCATION in permissions
                             model.locate(context.locationGrant(), declared)
-                            if (model.state.value.position == PositionState.RequestPermission) launcher.launch(permissions)
+                            if (model.state.value.position == PositionState.RequestPermission) launcher?.launch(permissions)
                         },
                         Modifier.fillMaxWidth(),
-                        enabled = position != PositionState.RequestPermission && position != PositionState.NotDeclared,
+                        enabled = launcher != null && position != PositionState.RequestPermission && position != PositionState.NotDeclared,
                         icon = Icons.Outlined.LocationOn,
                     )
                 }
