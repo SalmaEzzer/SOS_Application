@@ -276,17 +276,17 @@ paths:
     get:
       operationId: listProposals
       tags: [Proposals]
-      summary: Lister ses propositions; ADMIN peut lister la file
+      summary: Lister uniquement ses propositions
       x-required-roles: [USER, ADMIN]
       parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ProposalStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
-      responses: {'200': {$ref: '#/components/responses/ProposalPage'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+      responses: {'200': {$ref: '#/components/responses/ProposalPage'}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
     post:
       operationId: submitProposal
       tags: [Proposals]
       summary: Soumettre une proposition non publiée
       x-required-roles: [USER, ADMIN]
       requestBody: {$ref: '#/components/requestBodies/ProposalCreate'}
-      responses: {'201': {description: Reçue, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalReceipt'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+      responses: {'201': {description: Reçue et historisée, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalResponse'}}}}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Conflict'}}
   /proposals/{proposalId}:
     get:
       operationId: getProposal
@@ -294,29 +294,35 @@ paths:
       summary: Lire sa proposition ou en tant qu'ADMIN
       x-required-roles: [USER, ADMIN]
       parameters: [{$ref: '#/components/parameters/ProposalId'}]
-      responses: {'200': {description: Proposition, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+      responses: {'200': {description: Proposition, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalResponse'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
     delete:
       operationId: withdrawProposal
       tags: [Proposals]
       summary: Retirer une proposition encore ouverte
       x-required-roles: [USER, ADMIN]
-      parameters: [{$ref: '#/components/parameters/ProposalId'}]
-      responses: {'204': {description: Statut WITHDRAWN historisé}, '409': {$ref: '#/components/responses/Conflict'}}
+      parameters:
+        - {$ref: '#/components/parameters/ProposalId'}
+        - name: reason
+          in: query
+          required: false
+          description: Facultatif pour l'auteur; obligatoire pour ADMIN.
+          schema: {type: string, minLength: 1, maxLength: 2000}
+      responses: {'204': {description: Statut WITHDRAWN historisé; aucune réponse ni corps de requête}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}}
   /reports:
     get:
       operationId: listReports
       tags: [Reports]
-      summary: Lister ses signalements; ADMIN peut lister la file
+      summary: Lister ses propres signalements
       x-required-roles: [USER, ADMIN]
       parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ReportStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
-      responses: {'200': {$ref: '#/components/responses/ReportPage'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+      responses: {'200': {$ref: '#/components/responses/ReportPage'}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
     post:
       operationId: submitReport
       tags: [Reports]
       summary: Signaler exactement une ressource ou un contact d'urgence
       x-required-roles: [USER, ADMIN]
       requestBody: {$ref: '#/components/requestBodies/ReportCreate'}
-      responses: {'201': {description: Signalement reçu sans effet automatique sur la cible, content: {application/json: {schema: {$ref: '#/components/schemas/ReportReceipt'}}}}, '400': {$ref: '#/components/responses/BadRequest'}}
+      responses: {'201': {description: Signalement reçu au statut OPEN, sans effet automatique sur la cible, content: {application/json: {schema: {$ref: '#/components/schemas/ReportReceipt'}}}}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}}
   /reports/{reportId}:
     get:
       operationId: getReport
@@ -324,7 +330,7 @@ paths:
       summary: Lire son signalement ou en tant qu'ADMIN
       x-required-roles: [USER, ADMIN]
       parameters: [{$ref: '#/components/parameters/ReportId'}]
-      responses: {'200': {description: Signalement, content: {application/json: {schema: {$ref: '#/components/schemas/ReportView'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+      responses: {'200': {description: Signalement, content: {application/json: {schema: {$ref: '#/components/schemas/ReportView'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
   /admin/session:
     get:
       x-implementation-status: implemented
@@ -569,19 +575,33 @@ paths:
     get:
       operationId: adminListProposals
       tags: [Admin]
-      summary: Lister la file de modération
+      summary: Lister la file de modération (SUBMITTED et IN_REVIEW par défaut)
       x-required-roles: [ADMIN]
       parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ProposalStatus'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
-      responses: {'200': {$ref: '#/components/responses/ProposalPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+      responses: {'200': {$ref: '#/components/responses/ProposalPage'}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /admin/proposals/{proposalId}/in-review:
+    post:
+      operationId: markProposalInReview
+      tags: [Admin]
+      summary: Faire passer une proposition SUBMITTED à IN_REVIEW
+      x-required-roles: [ADMIN]
+      parameters:
+        - {$ref: '#/components/parameters/ProposalId'}
+        - name: reason
+          in: query
+          required: true
+          description: Motif de début de revue, enregistré dans l'historique.
+          schema: {type: string, minLength: 1, maxLength: 2000}
+      responses: {'200': {description: Transition historisée, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalResponse'}}}}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}}
   /admin/proposals/{proposalId}/review:
     post:
       operationId: reviewProposal
       tags: [Admin]
-      summary: Décider d'une proposition avec contrôle de version
+      summary: Accepter ou rejeter une proposition IN_REVIEW
       x-required-roles: [ADMIN]
       parameters: [{$ref: '#/components/parameters/ProposalId'}]
       requestBody: {$ref: '#/components/requestBodies/ProposalReview'}
-      responses: {'200': {description: Décision historisée}, '400': {$ref: '#/components/responses/BadRequest'}, '409': {$ref: '#/components/responses/Conflict'}}
+      responses: {'200': {description: Décision historisée, content: {application/json: {schema: {$ref: '#/components/schemas/ProposalResponse'}}}}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}}
   /admin/reports:
     get:
       operationId: adminListReports
@@ -589,7 +609,7 @@ paths:
       summary: Lister la file des signalements
       x-required-roles: [ADMIN]
       parameters: [{name: status, in: query, schema: {$ref: '#/components/schemas/ReportStatus'}}, {name: reportType, in: query, schema: {$ref: '#/components/schemas/ReportType'}}, {$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Size'}, {$ref: '#/components/parameters/Sort'}]
-      responses: {'200': {$ref: '#/components/responses/ReportPage'}, '403': {$ref: '#/components/responses/Forbidden'}}
+      responses: {'200': {$ref: '#/components/responses/ReportPage'}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
   /admin/reports/{reportId}/review:
     post:
       operationId: reviewReport
@@ -598,7 +618,7 @@ paths:
       x-required-roles: [ADMIN]
       parameters: [{$ref: '#/components/parameters/ReportId'}]
       requestBody: {$ref: '#/components/requestBodies/ReportReview'}
-      responses: {'200': {description: Traitement historisé}, '400': {$ref: '#/components/responses/BadRequest'}, '409': {$ref: '#/components/responses/Conflict'}}
+      responses: {'200': {description: Traitement historisé, content: {application/json: {schema: {$ref: '#/components/schemas/ReportView'}}}}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}, '409': {$ref: '#/components/responses/Conflict'}}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -736,17 +756,65 @@ components:
     EmergencyContactView: {type: object, required: [id, service, region, phoneNumber, verificationStatus, verifiedAt, validUntil], properties: {id: {$ref: '#/components/schemas/Uuid'}, service: {$ref: '#/components/schemas/EmergencyServiceView'}, region: {$ref: '#/components/schemas/RegionView'}, city: {anyOf: [{$ref: '#/components/schemas/CityView'}, {type: 'null'}]}, phoneNumber: {type: string}, publicationStatus: {$ref: '#/components/schemas/PublicationStatus'}, verificationStatus: {const: VERIFIED}, verifiedAt: {type: string, format: date-time}, validUntil: {type: string, format: date-time}, source: {type: object, properties: {name: {type: string}, authority: {type: string}, url: {type: [string, 'null'], format: uri}}}}}
     EmergencyPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/EmergencyContactView'}}}}]}
     FavoriteReceipt: {type: object, required: [resourceId, createdAt], properties: {resourceId: {$ref: '#/components/schemas/Uuid'}, createdAt: {type: string, format: date-time}}}
-    ProposalCreateRequest: {type: object, required: [operation, schemaVersion, proposedData], properties: {operation: {type: string, enum: [CREATE, UPDATE]}, targetResourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, baseResourceVersion: {type: [integer, 'null'], minimum: 1}, schemaVersion: {type: integer, minimum: 1, default: 1}, proposedData: {type: object, additionalProperties: true}}}
-    ProposalReceipt: {type: object, required: [id, status, submittedAt], properties: {id: {$ref: '#/components/schemas/Uuid'}, status: {const: SUBMITTED}, submittedAt: {type: string, format: date-time}}}
-    ProposalView: {allOf: [{$ref: '#/components/schemas/ProposalReceipt'}, {type: object, properties: {operation: {type: string, enum: [CREATE, UPDATE]}, targetResourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, proposedData: {type: object}, reviewNote: {type: [string, 'null']}}}]}
-    ProposalPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/ProposalView'}}}}]}
+    ProposalCreateRequest:
+      type: object
+      required: [operation, schemaVersion, proposedData]
+      properties:
+        operation: {type: string, enum: [CREATE, UPDATE]}
+        targetResourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}
+        baseResourceVersion: {type: [integer, 'null'], minimum: 1}
+        schemaVersion: {type: integer, const: 1}
+        proposedData:
+          type: object
+          additionalProperties: true
+          description: Objet JSON obligatoire. Structure métier non définie; la validation actuelle ne vérifie pas ses champs métier et accepte les propriétés inconnues.
+      allOf:
+        - if:
+            properties: {operation: {const: CREATE}}
+          then:
+            properties:
+              targetResourceId: {type: 'null'}
+              baseResourceVersion: {type: 'null'}
+        - if:
+            properties: {operation: {const: UPDATE}}
+          then:
+            required: [targetResourceId, baseResourceVersion]
+            properties:
+              targetResourceId: {$ref: '#/components/schemas/Uuid'}
+              baseResourceVersion: {type: integer, minimum: 1}
+    ProposalResponse:
+      type: object
+      required: [id, operation, targetResourceId, baseResourceVersion, proposedData, schemaVersion, moderationStatus, submittedAt, reviewedAt, reviewNote]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        operation: {type: string, enum: [CREATE, UPDATE]}
+        targetResourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}
+        baseResourceVersion: {type: [integer, 'null']}
+        proposedData: {type: object, additionalProperties: true, description: Structure métier non définie; seules la présence et la forme objet sont vérifiées actuellement.}
+        schemaVersion: {type: integer, const: 1}
+        moderationStatus: {$ref: '#/components/schemas/ProposalStatus'}
+        submittedAt: {type: string, format: date-time}
+        reviewedAt: {type: [string, 'null'], format: date-time}
+        reviewNote: {type: [string, 'null']}
+    ProposalPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/ProposalResponse'}}}}]}
     ReportType: {type: string, enum: [INCORRECT_INFORMATION, CLOSED, DUPLICATE, SAFETY_CONCERN, OTHER]}
     ReportCreateRequest: {type: object, required: [target, reportType], properties: {target: {$ref: '#/components/schemas/ReportTarget'}, reportType: {$ref: '#/components/schemas/ReportType'}, description: {type: [string, 'null'], maxLength: 4000}}}
     ReportTarget: {oneOf: [{$ref: '#/components/schemas/ResourceReportTarget'}, {$ref: '#/components/schemas/EmergencyContactReportTarget'}], discriminator: {propertyName: targetType, mapping: {RESOURCE: '#/components/schemas/ResourceReportTarget', EMERGENCY_CONTACT: '#/components/schemas/EmergencyContactReportTarget'}}}
     ResourceReportTarget: {type: object, required: [targetType, id], properties: {targetType: {const: RESOURCE}, id: {$ref: '#/components/schemas/Uuid'}}}
     EmergencyContactReportTarget: {type: object, required: [targetType, id], properties: {targetType: {const: EMERGENCY_CONTACT}, id: {$ref: '#/components/schemas/Uuid'}}}
     ReportReceipt: {type: object, required: [id, status, createdAt], properties: {id: {$ref: '#/components/schemas/Uuid'}, status: {const: OPEN}, createdAt: {type: string, format: date-time}}}
-    ReportView: {allOf: [{$ref: '#/components/schemas/ReportReceipt'}, {type: object, properties: {resourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, emergencyContactId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}, reportType: {$ref: '#/components/schemas/ReportType'}, description: {type: [string, 'null']}, resolutionNote: {type: [string, 'null']}}}]}
+    ReportView:
+      type: object
+      required: [id, status, createdAt, resourceId, emergencyContactId, reportType, description, resolutionNote]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        status: {$ref: '#/components/schemas/ReportStatus'}
+        createdAt: {type: string, format: date-time}
+        resourceId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}
+        emergencyContactId: {anyOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}]}
+        reportType: {$ref: '#/components/schemas/ReportType'}
+        description: {type: [string, 'null'], maxLength: 4000}
+        resolutionNote: {type: [string, 'null'], maxLength: 2000}
     ReportPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/ReportView'}}}}]}
     AdminResourceWriteRequest: {type: object, required: [cityId, translations], properties: {cityId: {$ref: '#/components/schemas/Uuid'}, coordinates: {anyOf: [{$ref: '#/components/schemas/Coordinates'}, {type: 'null'}]}, timeZone: {type: string, maxLength: 64}, feeStatus: {allOf: [{$ref: '#/components/schemas/FeeStatus'}], default: UNKNOWN}, translations: {type: array, minItems: 1, maxItems: 2, items: {type: object, required: [locale, name], properties: {locale: {$ref: '#/components/schemas/Locale'}, name: {type: string, minLength: 1, maxLength: 200}, description: {type: [string, 'null']}, addressText: {type: [string, 'null']}, accessibilityNotes: {type: [string, 'null']}}}}, categoryIds: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Uuid'}}, contacts: {type: array, items: {$ref: '#/components/schemas/ResourceContactWrite'}}, openingHours: {type: array, items: {$ref: '#/components/schemas/OpeningHours'}}, scheduleExceptions: {type: array, items: {$ref: '#/components/schemas/ScheduleExceptionWrite'}}, expectedVersion: {type: [integer, 'null'], minimum: 1}}}
     ResourceContactWrite: {type: object, required: [type, value], properties: {type: {type: string, enum: [PHONE, EMAIL, WEBSITE]}, value: {type: string, minLength: 1, maxLength: 500}, label: {type: [string, 'null'], maxLength: 120}, isPublic: {type: boolean, default: true}}}
@@ -777,7 +845,23 @@ components:
     EmergencyStatusChangeRequest: {$ref: '#/components/schemas/StatusChangeRequest'}
     AdminEmergencyContact: {type: object, properties: {id: {$ref: '#/components/schemas/Uuid'}, phoneNumber: {type: string}, publicationStatus: {$ref: '#/components/schemas/PublicationStatus'}, moderationStatus: {$ref: '#/components/schemas/ModerationStatus'}, verificationStatus: {$ref: '#/components/schemas/VerificationStatus'}, validUntil: {type: [string, 'null'], format: date-time}}}
     AdminEmergencyPage: {allOf: [{$ref: '#/components/schemas/PageResponse'}, {type: object, properties: {content: {type: array, items: {$ref: '#/components/schemas/AdminEmergencyContact'}}}}]}
-    ProposalReviewRequest: {type: object, required: [decision, reason], properties: {decision: {type: string, enum: [IN_REVIEW, ACCEPTED, REJECTED]}, reason: {type: string, minLength: 1, maxLength: 2000}, expectedResourceVersion: {type: [integer, 'null'], minimum: 1}}}
-    ReportReviewRequest: {type: object, required: [status], properties: {status: {type: string, enum: [IN_REVIEW, RESOLVED, DISMISSED]}, resolutionNote: {type: [string, 'null'], minLength: 1, maxLength: 2000}}, allOf: [{if: {properties: {status: {enum: [RESOLVED, DISMISSED]}}}, then: {required: [resolutionNote], properties: {resolutionNote: {type: string, minLength: 1, maxLength: 2000}}}}]}
+    ProposalReviewRequest: {type: object, required: [decision, reason], properties: {decision: {type: string, enum: [ACCEPTED, REJECTED]}, reason: {type: string, minLength: 1, maxLength: 2000}, expectedResourceVersion: {type: [integer, 'null'], minimum: 1, description: Obligatoire pour accepter une proposition UPDATE; ignoré pour CREATE et non requis pour REJECTED.}}}
+    ReportReviewRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [IN_REVIEW, RESOLVED, DISMISSED]}
+        resolutionNote: {type: [string, 'null'], maxLength: 2000}
+      allOf:
+        - if:
+            properties: {status: {const: IN_REVIEW}}
+          then:
+            properties: {resolutionNote: {type: 'null', description: Absente ou null pour IN_REVIEW; toute chaîne non nulle est interdite.}}
+        - if:
+            properties: {status: {enum: [RESOLVED, DISMISSED]}}
+          then:
+            required: [resolutionNote]
+            properties:
+              resolutionNote: {type: string, minLength: 1, maxLength: 2000, pattern: '\S', description: Obligatoire et non blanche pour RESOLVED ou DISMISSED.}
     AdminSession: {type: object, required: [userId, email, roles], properties: {userId: {$ref: '#/components/schemas/Uuid'}, email: {type: string, format: email}, roles: {type: array, items: {type: string, enum: [USER, ADMIN]}}}}
     AdminStats: {type: object, properties: {resourcesByStatus: {type: object, additionalProperties: {type: integer}}, pendingProposals: {type: integer}, openReports: {type: integer}, emergencyContactsToVerify: {type: integer}}}

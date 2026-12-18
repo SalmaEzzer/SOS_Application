@@ -34,7 +34,10 @@ import com.supmti.sos_application.core.ui.theme.*
 import java.util.Locale
 
 @Composable
-internal fun ProfileScreen(client: ApiClient, onBack: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit) {
+internal fun ProfileScreen(
+    client: ApiClient, onBack: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit,
+    onProposals: () -> Unit, onReports: () -> Unit,
+) {
     val generation by client.sessionManager.generations.collectAsState()
     if (generation != client.sessionManager.generation()) return
     key(generation) {
@@ -70,6 +73,8 @@ internal fun ProfileScreen(client: ApiClient, onBack: () -> Unit, onLogout: () -
                     Text(stringResource(it), color = MaterialTheme.colorScheme.error)
                     SOSPrimaryButton(stringResource(R.string.profile_retry), model::load, Modifier.fillMaxWidth())
                 }
+                SOSSecondaryButton(stringResource(R.string.proposal_list_title), onProposals, Modifier.fillMaxWidth())
+                SOSSecondaryButton(stringResource(R.string.report_list_title), onReports, Modifier.fillMaxWidth())
                 LogoutButton(onLogout)
             }
         }

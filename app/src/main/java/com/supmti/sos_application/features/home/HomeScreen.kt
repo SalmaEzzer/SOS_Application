@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.supmti.sos_application.core.model.DemoResource
 import com.supmti.sos_application.core.ui.components.SOSCategoryCard
 import com.supmti.sos_application.core.ui.components.SOSCitySelector
+import com.supmti.sos_application.core.ui.components.SOSSecondaryButton
 import com.supmti.sos_application.core.ui.components.SOSEmergencyButton
 import com.supmti.sos_application.core.ui.components.SOSIconButton
 import com.supmti.sos_application.core.ui.components.SOSResourceCard
@@ -109,6 +110,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenProfile: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onPropose: (() -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     Column(
@@ -192,6 +194,9 @@ fun HomeScreen(
                 }
             }
 
+            onPropose?.let {
+                SOSSecondaryButton(stringResource(R.string.proposal_form_title), it, Modifier.fillMaxWidth())
+            }
             SOSSectionHeader(stringResource(R.string.nearby), actionLabel = stringResource(R.string.search_action), onAction = onSearch)
             Surface(
                 color = SOSColors.LightYellow,
