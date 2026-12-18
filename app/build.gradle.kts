@@ -61,6 +61,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.maplibre.android)
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

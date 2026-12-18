@@ -1,0 +1,34 @@
+<resources>
+    <string name="sos_map_title">المساعدة بالقرب منك</string>
+    <string name="sos_map_auto">موقعي</string>
+    <string name="sos_map_locate">استخدام موقعي</string>
+    <string name="sos_map_privacy">تحديد الموقع اختياري. يبقى موقعك في الذاكرة أثناء عرض هذه الشاشة فقط.</string>
+    <string name="sos_map_missing">تحديد الموقع غير مفعّل في هذا الإصدار من التطبيق. اختر منطقتك يدويًا.</string>
+    <string name="sos_map_request">في انتظار الإذن…</string>
+    <string name="sos_map_denied">رُفض الإذن. يمكنك اختيار منطقتك يدويًا.</string>
+    <string name="sos_map_blocked">لم يُسمح بتحديد الموقع. تحقّق من الأذونات في إعدادات التطبيق.</string>
+    <string name="sos_map_disabled">تحديد الموقع معطّل على الجهاز.</string>
+    <string name="sos_map_settings">فتح الإعدادات</string>
+    <string name="sos_map_loading">جارٍ تحديد موقعك…</string>
+    <string name="sos_map_unavailable">الموقع غير متاح. أعد المحاولة أو اختر منطقة.</string>
+    <string name="sos_map_invalid">الإحداثيات غير صالحة. تم تجاهل الموقع.</string>
+    <string name="sos_map_timeout">انتهت مهلة الانتظار. أعد المحاولة أو اختر منطقة.</string>
+    <string name="sos_map_cancel">إلغاء</string>
+    <string name="sos_map_cancelled">أُلغي البحث.</string>
+    <string name="sos_map_approx">تم تحديد الموقع بإذن الموقع التقريبي.</string>
+    <string name="sos_map_precise">تم تحديد الموقع بإذن الموقع الدقيق.</string>
+    <string name="sos_map_manual">اختيار منطقة</string>
+    <string name="sos_map_text">إدخال يدوي</string>
+    <string name="sos_map_region">الجهة</string>
+    <string name="sos_map_city">المدينة (اختياري)</string>
+    <string name="sos_map_choose">اختر جهة</string>
+    <string name="sos_map_all">الجهة بأكملها</string>
+    <string name="sos_map_apply">استخدام هذه المنطقة</string>
+    <string name="sos_map_local">منطقة أُدخلت على هذا الجهاز دون تحقق جغرافي.</string>
+    <string name="sos_map_selected">المنطقة المختارة</string>
+    <string name="sos_map_error">تعذّر تحميل الدليل. لا يزال الإدخال اليدوي متاحًا.</string>
+    <string name="sos_map_retry">إعادة المحاولة</string>
+    <string name="sos_map_directory">جارٍ تحميل المناطق…</string>
+    <string name="sos_map_empty">لا توجد مناطق متاحة في الدليل.</string>
+    <string name="sos_map_info">الخريطة والنتائج القريبة غير متاحة بعد.</string>
+</resources>

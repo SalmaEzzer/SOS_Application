@@ -1,0 +1,32 @@
+<resources>
+    <string name="sos_em_title">جهات اتصال الطوارئ</string>
+    <string name="sos_em_warning">SOS ليس خدمة إنقاذ رسمية. عند وجود خطر فوري، اتصل مباشرة بخدمات الطوارئ في منطقتك.</string>
+    <string name="sos_em_region">الجهة</string>
+    <string name="sos_em_pick">اختر جهة</string>
+    <string name="sos_em_city">المدينة (اختياري)</string>
+    <string name="sos_em_all_cities">الجهة بأكملها</string>
+    <string name="sos_em_service">الخدمة</string>
+    <string name="sos_em_all">الكل</string>
+    <string name="sos_em_empty">لا توجد جهة اتصال موثَّقة</string>
+    <string name="sos_em_no_regions">لا توجد جهات متاحة حاليًا.</string>
+    <string name="sos_em_no_results">لا يوجد رقم رسمي مؤكد لهذا الاختيار. جرّب منطقة أو خدمة أخرى.</string>
+    <string name="sos_em_hint">اختر جهة لعرض جهات الاتصال الموثَّقة.</string>
+    <string name="sos_em_loading">جارٍ البحث عن جهات الاتصال…</string>
+    <string name="sos_em_retry">إعادة المحاولة</string>
+    <string name="sos_em_error">تعذّر تحميل البيانات. تحقق من اتصالك.</string>
+    <string name="sos_em_cities_error">المدن غير متاحة. تشمل النتائج الجهة بأكملها.</string>
+    <string name="sos_em_check_error">تعذّر التأكيد. أزيلت جهة الاتصال. حدّث القائمة قبل إعادة المحاولة.</string>
+    <string name="sos_em_dial_error">تعذّر فتح لوحة الاتصال.</string>
+    <string name="sos_em_pending">لم يُفعّل بعد ربط قسم الطوارئ بعميل الشبكة.</string>
+    <string name="sos_em_official">المصدر الرسمي</string>
+    <string name="sos_em_verified">موثَّق</string>
+    <string name="sos_em_checked">تاريخ التحقق</string>
+    <string name="sos_em_until">صالح حتى</string>
+    <string name="sos_em_dial">تحقّق وافتح لوحة الاتصال</string>
+    <string name="sos_em_checking">جارٍ التحقق…</string>
+    <string name="sos_em_disabled">الرقم غير متاح</string>
+    <string name="sos_em_more">عرض المزيد من جهات الاتصال</string>
+    <string name="sos_em_close">إغلاق</string>
+    <string name="sos_em_refresh">تحديث</string>
+    <string name="sos_em_no_services">لا توجد خدمات متاحة حاليًا.</string>
+</resources>

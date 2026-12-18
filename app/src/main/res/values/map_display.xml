@@ -1,0 +1,16 @@
+<resources>
+    <string name="sos_map_clear">Effacer ma position</string>
+    <string name="sos_map_recenter">Recentrer la carte</string>
+    <string name="sos_map_style_loading">Chargement de la carte…</string>
+    <string name="sos_map_offline">Carte hors connexion. La sélection manuelle reste disponible.</string>
+    <string name="sos_map_failed">Carte indisponible. Vous pouvez sélectionner une zone manuellement.</string>
+    <string name="sos_map_direct_distance">À vol d’oiseau · %1$.2f km</string>
+    <string name="sos_map_show_destination">Ouvrir la destination dans une autre application</string>
+    <string name="sos_map_no_app">Aucune application compatible pour afficher cette destination.</string>
+    <string name="sos_map_external_blocked">Android a bloqué l’ouverture de la destination.</string>
+    <string name="sos_map_bad_destination">Coordonnées de destination invalides.</string>
+    <string name="sos_nearby_loading">Recherche des ressources à proximité…</string>
+    <string name="sos_nearby_error">Impossible de charger les ressources à proximité.</string>
+    <string name="sos_nearby_empty">Aucune ressource à proximité pour cette recherche.</string>
+    <string name="sos_nearby_refresh">Actualiser les ressources à proximité</string>
+</resources>
