@@ -3,7 +3,7 @@ package com.supmti.sos_application.core.network
 import okhttp3.Interceptor
 import okhttp3.Response
 
-internal data class SessionBinding(val generation: Long)
+internal data class SessionBinding(val generation: Long, val verifiesPassword: Boolean = false)
 
 class AuthInterceptor(private val sessions: SessionManager) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {

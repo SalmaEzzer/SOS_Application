@@ -1,0 +1,21 @@
+<resources>
+    <string name="profile_title">ملفي الشخصي</string>
+    <string name="profile_edit">تعديل ملفي الشخصي</string>
+    <string name="profile_edit_title">تعديل الملف الشخصي</string>
+    <string name="profile_name">اسم العرض</string>
+    <string name="profile_phone">الهاتف</string>
+    <string name="profile_language">اللغة المفضلة</string>
+    <string name="profile_created">عضو منذ ‎%1$s</string>
+    <string name="profile_missing">غير محدّد</string>
+    <string name="profile_save">حفظ</string>
+    <string name="profile_saved">تم تحديث الملف الشخصي.</string>
+    <string name="profile_cancel">إلغاء</string>
+    <string name="profile_retry">إعادة المحاولة</string>
+    <string name="profile_clear">اترك الحقل فارغًا لمسح قيمته.</string>
+    <string name="profile_limit">%1$d حرفًا كحد أقصى</string>
+    <string name="profile_logout">تسجيل الخروج</string>
+    <string name="profile_confirm">تسجيل الخروج من SOS؟</string>
+    <string name="profile_confirm_body">لن تتمكن من الوصول إلى ملفك الشخصي ومفضلتك على هذا الجهاز حتى تسجّل الدخول مجددًا.</string>
+    <string name="profile_local_logout">تم تسجيل الخروج محليًا. لم يتأكد إنهاء الجلسة على الخادم.</string>
+    <string name="profile_logout_failed">تعذّر مسح الجلسة المحلية. حاول مجددًا.</string>
+</resources>

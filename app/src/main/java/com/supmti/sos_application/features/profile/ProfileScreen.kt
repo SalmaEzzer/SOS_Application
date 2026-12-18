@@ -34,7 +34,7 @@ import com.supmti.sos_application.core.ui.theme.*
 import java.util.Locale
 
 @Composable
-internal fun ProfileScreen(client: ApiClient, onBack: () -> Unit, onLogout: () -> Unit) {
+internal fun ProfileScreen(client: ApiClient, onBack: () -> Unit, onLogout: () -> Unit, onSettings: () -> Unit) {
     val generation by client.sessionManager.generations.collectAsState()
     if (generation != client.sessionManager.generation()) return
     key(generation) {
@@ -50,7 +50,9 @@ internal fun ProfileScreen(client: ApiClient, onBack: () -> Unit, onLogout: () -
             verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default),
         ) {
             SOSTopBar(stringResource(if (state.editing) R.string.profile_edit_title else R.string.profile_title),
-                onBack = back)
+                onBack = back) {
+                if (!state.editing) SOSIconButton(onSettings, Icons.Outlined.Settings, stringResource(R.string.settings))
+            }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (profile != null && state.editing) {
                 EditProfileScreen(profile, state, model::save, back)
@@ -96,7 +98,8 @@ private fun ProfileDetails(profile: UserProfileDto) {
             verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default)) {
             Detail(Icons.Outlined.Email, R.string.auth_email, profile.email)
             if (!profile.phone.isNullOrBlank()) Detail(Icons.Outlined.Phone, R.string.profile_phone, profile.phone)
-            val language = Locale.forLanguageTag(profile.preferredLocale).getDisplayLanguage(Locale.getDefault())
+            val language = Locale.forLanguageTag(profile.preferredLocale)
+                .getDisplayLanguage(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
             Detail(Icons.Outlined.Language, R.string.profile_language, language.ifBlank { profile.preferredLocale })
         }
     }
@@ -109,7 +112,10 @@ private fun Detail(icon: ImageVector, label: Int, value: String?) {
         Icon(icon, null, tint = SOSColors.Primary)
         Column {
             Text(stringResource(label), color = SOSColors.TextSecondary, style = MaterialTheme.typography.labelLarge)
-            Text(value?.takeIf { it.isNotBlank() } ?: stringResource(R.string.profile_missing))
+            val technical = label == R.string.auth_email || label == R.string.profile_phone
+            Text(value?.takeIf { it.isNotBlank() } ?: stringResource(R.string.profile_missing),
+                style = LocalTextStyle.current.copy(textDirection = if (technical) androidx.compose.ui.text.style.TextDirection.Ltr
+                    else androidx.compose.ui.text.style.TextDirection.Content))
         }
     }
 }
@@ -128,12 +134,15 @@ internal fun EditProfileScreen(
         }
     }
     Detail(Icons.Outlined.Email, R.string.auth_email, profile.email)
-    Text(stringResource(R.string.profile_clear), style = MaterialTheme.typography.bodyMedium)
     EditField(R.string.profile_name, edit.name, 120, state.loading, { edit = edit.copy(name = it) })
     EditField(R.string.profile_phone, edit.phone, 32, state.loading, { edit = edit.copy(phone = it) }, submit)
+    // Keep the guidance below the input, away from the floating keyboard toolbar.
+    Text(stringResource(R.string.profile_clear), Modifier.fillMaxWidth().padding(horizontal = SOSSpacing.Small),
+        style = MaterialTheme.typography.bodyMedium)
     state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     SOSPrimaryButton(stringResource(R.string.profile_save), submit, Modifier.fillMaxWidth(), enabled = enabled)
     TextButton(onClick = cancel, enabled = !state.loading) { Text(stringResource(R.string.profile_cancel)) }
+    Spacer(Modifier.height(SOSSpacing.XLarge))
 }
 
 @Composable
@@ -143,13 +152,15 @@ private fun EditField(
     OutlinedTextField(value, change, modifier = Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
         label = { Text(stringResource(label)) }, isError = value.length > limit,
         supportingText = { Text(stringResource(R.string.profile_limit, limit)) },
+        textStyle = LocalTextStyle.current.copy(textDirection = if (done != null) androidx.compose.ui.text.style.TextDirection.Ltr
+            else androidx.compose.ui.text.style.TextDirection.Content),
         keyboardOptions = if (done == null) KeyboardOptions(imeAction = ImeAction.Next)
             else KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { done?.invoke() }))
 }
 
 @Composable
-private fun LogoutButton(onLogout: () -> Unit) {
+internal fun LogoutButton(onLogout: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     TextButton(onClick = { confirming = true }) {
         Icon(Icons.AutoMirrored.Outlined.Logout, null)

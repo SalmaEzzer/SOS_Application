@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.res.stringResource
 import com.supmti.sos_application.R
 import androidx.compose.runtime.getValue
@@ -68,29 +69,33 @@ private data class HomeCategory(
     val iconColor: Color,
 )
 
-private val homeCategories = listOf(
-    HomeCategory("Urgences", Icons.Outlined.NotificationsActive, SOSColors.LightRed, SOSColors.Emergency),
-    HomeCategory("Santé", Icons.Outlined.MedicalServices, SOSColors.LightBlue, SOSColors.Primary),
-    HomeCategory("Femmes & violence", Icons.Outlined.VolunteerActivism, SOSColors.LightPurple, Color(0xFF8057B5)),
-    HomeCategory("Enfants & familles", Icons.Outlined.ChildCare, SOSColors.LightYellow, Color(0xFFAD6900)),
-    HomeCategory("Santé mentale", Icons.Outlined.Psychology, SOSColors.LightGreen, SOSColors.Success),
-    HomeCategory("Handicap", Icons.AutoMirrored.Outlined.Accessible, SOSColors.LightBlue, SOSColors.Primary),
-    HomeCategory("Aide sociale", Icons.Outlined.Handshake, SOSColors.LightGreen, SOSColors.Success),
-    HomeCategory("Aide juridique", Icons.Outlined.Balance, SOSColors.LightPurple, Color(0xFF8057B5)),
-    HomeCategory("Services publics", Icons.Outlined.AccountBalance, SOSColors.LightYellow, Color(0xFFAD6900)),
-    HomeCategory("Animaux", Icons.Outlined.Pets, SOSColors.LightYellow, Color(0xFFAD6900)),
+@Composable
+private fun homeCategories() = listOf(
+    HomeCategory(stringResource(R.string.emergencies), Icons.Outlined.NotificationsActive, SOSColors.LightRed, SOSColors.Emergency),
+    HomeCategory(stringResource(R.string.health), Icons.Outlined.MedicalServices, SOSColors.LightBlue, SOSColors.Primary),
+    HomeCategory(stringResource(R.string.women), Icons.Outlined.VolunteerActivism, SOSColors.LightPurple, Color(0xFF8057B5)),
+    HomeCategory(stringResource(R.string.children), Icons.Outlined.ChildCare, SOSColors.LightYellow, Color(0xFFAD6900)),
+    HomeCategory(stringResource(R.string.mental), Icons.Outlined.Psychology, SOSColors.LightGreen, SOSColors.Success),
+    HomeCategory(stringResource(R.string.disability), Icons.AutoMirrored.Outlined.Accessible, SOSColors.LightBlue, SOSColors.Primary),
+    HomeCategory(stringResource(R.string.social_help), Icons.Outlined.Handshake, SOSColors.LightGreen, SOSColors.Success),
+    HomeCategory(stringResource(R.string.legal_help), Icons.Outlined.Balance, SOSColors.LightPurple, Color(0xFF8057B5)),
+    HomeCategory(stringResource(R.string.public_services), Icons.Outlined.AccountBalance, SOSColors.LightYellow, Color(0xFFAD6900)),
+    HomeCategory(stringResource(R.string.animals), Icons.Outlined.Pets, SOSColors.LightYellow, Color(0xFFAD6900)),
 )
 
-private val demoResources = listOf(
+@Composable
+private fun demoResources() = listOf(
     DemoResource(
-        name = "Exemple de centre de santé — fictif",
-        category = "Santé (démonstration)",
-        description = "Carte de démonstration uniquement. Ce lieu n’est pas une ressource réelle et ses informations ne sont pas vérifiées.",
+        locationLabel = stringResource(R.string.demo),
+        name = stringResource(R.string.demo_health),
+        category = stringResource(R.string.demo_health_category),
+        description = stringResource(R.string.demo_health_text),
     ) to Icons.Outlined.LocalHospital,
     DemoResource(
-        name = "Exemple d’association — fictif",
-        category = "Aide sociale (démonstration)",
-        description = "Contenu fictif pour présenter le composant. Aucun service, horaire ou disponibilité n’est annoncé.",
+        locationLabel = stringResource(R.string.demo),
+        name = stringResource(R.string.demo_group),
+        category = stringResource(R.string.demo_group_category),
+        description = stringResource(R.string.demo_group_text),
     ) to Icons.Outlined.Handshake,
 )
 
@@ -103,6 +108,7 @@ fun HomeScreen(
     onOpenNetworkDebug: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onOpenProfile: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     Column(
@@ -120,27 +126,28 @@ fun HomeScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Surface(color = SOSColors.Primary, shape = CircleShape, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Outlined.MonitorHeart, contentDescription = "SOS", tint = Color.White, modifier = Modifier.padding(10.dp))
+                    Icon(Icons.Outlined.MonitorHeart, contentDescription = stringResource(R.string.auth_brand), tint = Color.White, modifier = Modifier.padding(10.dp))
                 }
-                Text("SOS", modifier = Modifier.padding(start = SOSSpacing.Small).weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.auth_brand), modifier = Modifier.padding(start = SOSSpacing.Small).weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (onOpenComponents != null) {
-                    SOSIconButton(onOpenComponents, Icons.Outlined.Widgets, "Catalogue des composants")
+                    SOSIconButton(onOpenComponents, Icons.Outlined.Widgets, stringResource(R.string.gallery))
                 }
                 if (onOpenNetworkDebug != null) {
-                    SOSIconButton(onOpenNetworkDebug, Icons.Outlined.Cloud, "Tester le backend (debug)")
+                    SOSIconButton(onOpenNetworkDebug, Icons.Outlined.Cloud, stringResource(R.string.debug_access))
                 }
                 SOSIconButton(onOpenProfile, Icons.Outlined.AccountCircle, stringResource(R.string.profile_title))
+                SOSIconButton(onSettings, Icons.Outlined.Settings, stringResource(R.string.settings))
             }
 
-            SOSCitySelector(cityName = "Témara")
+            SOSCitySelector(cityName = stringResource(R.string.city))
             Column(verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
-                Text("Comment pouvons-nous vous aider ?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Trouvez les informations adaptées à votre situation.", style = MaterialTheme.typography.bodyLarge, color = SOSColors.TextSecondary)
+                Text(stringResource(R.string.welcome), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.welcome_text), style = MaterialTheme.typography.bodyLarge, color = SOSColors.TextSecondary)
             }
             SOSSearchBar(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "De quelle aide avez-vous besoin ?",
+                placeholder = stringResource(R.string.home_search),
                 onFilterClick = onSearch,
             )
 
@@ -154,21 +161,21 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Medium)) {
                         Icon(Icons.Outlined.PhoneInTalk, contentDescription = null, tint = SOSColors.Emergency, modifier = Modifier.size(28.dp))
                         Column {
-                            Text("Besoin d’aide urgente ?", fontWeight = FontWeight.Bold)
-                            Text("Consultez les informations disponibles.", color = SOSColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.urgent_question), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.urgent_text), color = SOSColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     SOSEmergencyButton(
-                        text = "Voir les informations d’urgence",
+                        text = stringResource(R.string.urgent_action),
                         onClick = onEmergency,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
-            SOSSectionHeader("Explorez par catégorie")
+            SOSSectionHeader(stringResource(R.string.explore))
             Column(verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
-                homeCategories.chunked(2).forEach { rowCategories ->
+                homeCategories().chunked(2).forEach { rowCategories ->
                     Row(horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                         rowCategories.forEach { category ->
                             SOSCategoryCard(
@@ -185,20 +192,20 @@ fun HomeScreen(
                 }
             }
 
-            SOSSectionHeader("Aide près de vous", actionLabel = "Rechercher", onAction = onSearch)
+            SOSSectionHeader(stringResource(R.string.nearby), actionLabel = stringResource(R.string.search_action), onAction = onSearch)
             Surface(
                 color = SOSColors.LightYellow,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Exemples fictifs pour démonstration — aucune ressource réelle ou vérifiée n’est affichée.",
+                    stringResource(R.string.demo_examples),
                     modifier = Modifier.padding(SOSSpacing.Medium),
                     color = SOSColors.TextPrimary,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            demoResources.forEach { (resource, icon) -> SOSResourceCard(resource, icon) }
+            demoResources().forEach { (resource, icon) -> SOSResourceCard(resource, icon) }
             Spacer(Modifier.size(SOSSpacing.Medium))
         }
     }

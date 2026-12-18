@@ -16,6 +16,14 @@ Avant de se partager les routes, consulter `docs/API.md` et `docs/openapi/sos-v1
 
 ## Ajouter une feature Android connectée
 
+### Langue des requêtes SOS
+
+Pour Aya Elmouslih, Soufiane et Aya Qasmi, chaque service créé via `SOSApplication.apiClient.createService(...)` reçoit automatiquement `Accept-Language` à chaque appel, y compris après changement de langue. Les valeurs sont `fr-MA` (par défaut) et `ar-MA`. Ne recréez pas Retrofit. Un paramètre explicite `@Query("locale")` prévu par le contrat reste inchangé. Pour les listes déjà chargées, observez `SOSApplication.languages.language` et rechargez le contenu localisé si nécessaire. Utilisez `stringResource` dans Compose et des ressources dans `values/` et `values-ar/`. Les fournisseurs cartographiques externes restent séparés du client SOS.
+
+Le choix invité est local et sert à la création du compte. À la connexion, la langue du compte prévaut. Une sélection en session est immédiatement appliquée sur l’appareil puis envoyée par PATCH. Si la synchronisation échoue, le choix reste local et l’utilisateur peut réessayer dans les paramètres.
+
+### Création du service
+
 Déclarez l'interface Retrofit et les DTO dans `features/<module>/data/`, avec des routes relatives à `/api/v1/` (sans barre initiale). Dans une Activity, créez le service du module une fois et transmettez-le au repository. Remplacez `MonModuleApi` par votre interface.
 
 ```kotlin
