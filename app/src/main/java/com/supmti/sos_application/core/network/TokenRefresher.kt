@@ -15,10 +15,10 @@ class TokenRefresher(
     private val sessions: SessionManager,
 ) {
     @Synchronized
-    fun refresh(expectedRefreshToken: String): RefreshOutcome {
+    fun refresh(expectedRefreshToken: String, generation: Long = sessions.generation()): RefreshOutcome {
         val current = sessions.currentTokens() ?: return RefreshOutcome.Expired
+        if (generation != sessions.generation()) return RefreshOutcome.Expired
         if (current.refreshToken != expectedRefreshToken) return RefreshOutcome.Updated(current)
-        val generation = sessions.generation()
 
         return try {
             val response = api.refresh(RefreshRequest(expectedRefreshToken)).execute()
@@ -50,7 +50,7 @@ class TokenRefresher(
             )
         }
         if (code() == 401 || code() == 410) {
-            sessions.expire()
+            sessions.expire(generation)
             return RefreshOutcome.Expired
         }
         return RefreshOutcome.TemporaryFailure(

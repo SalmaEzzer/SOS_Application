@@ -1,0 +1,21 @@
+<resources>
+    <string name="profile_title">Mon profil</string>
+    <string name="profile_edit">Modifier mon profil</string>
+    <string name="profile_edit_title">Modifier le profil</string>
+    <string name="profile_name">Nom d’affichage</string>
+    <string name="profile_phone">Téléphone</string>
+    <string name="profile_language">Langue préférée</string>
+    <string name="profile_created">Membre depuis le %1$s</string>
+    <string name="profile_missing">Non renseigné</string>
+    <string name="profile_save">Enregistrer</string>
+    <string name="profile_saved">Profil mis à jour.</string>
+    <string name="profile_cancel">Annuler</string>
+    <string name="profile_retry">Réessayer</string>
+    <string name="profile_clear">Laissez un champ vide pour effacer sa valeur.</string>
+    <string name="profile_limit">%1$d caractères maximum</string>
+    <string name="profile_logout">Se déconnecter</string>
+    <string name="profile_confirm">Se déconnecter de SOS ?</string>
+    <string name="profile_confirm_body">Votre profil et vos favoris ne seront plus accessibles sur cet appareil sans reconnexion.</string>
+    <string name="profile_local_logout">Déconnexion locale effectuée. La révocation sur le serveur n’a pas été confirmée.</string>
+    <string name="profile_logout_failed">La session locale n’a pas pu être effacée. Réessayez.</string>
+</resources>
