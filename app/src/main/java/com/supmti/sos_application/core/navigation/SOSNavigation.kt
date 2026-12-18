@@ -36,7 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
+import com.supmti.sos_application.features.auth.canOpenPrivateArea
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,7 +125,7 @@ private object SOSRoutes {
     const val ResourceDetail = "resource-detail"
 }
 
-private fun SessionState.canOpenPrivateArea(): Boolean = this == SessionState.Authenticated || this == SessionState.SessionExpired
+
 
 private data class BottomDestination(
     val route: String,
