@@ -7,20 +7,16 @@ import com.sos.backend.common.SupportedLocale;
 import com.sos.backend.location.dto.CityView;
 import com.sos.backend.location.dto.Coordinates;
 import com.sos.backend.location.dto.RegionView;
-import com.sos.backend.location.entity.City;
-import com.sos.backend.location.entity.CityTranslation;
-import com.sos.backend.location.entity.Region;
-import com.sos.backend.location.entity.RegionTranslation;
 import com.sos.backend.resource.dto.OpeningHoursView;
 import com.sos.backend.resource.dto.OpeningIntervalView;
 import com.sos.backend.resource.dto.ResourceContactView;
 import com.sos.backend.resource.dto.ResourceDetail;
-import com.sos.backend.resource.entity.ResourceScheduleExceptionDay;
 import com.sos.backend.resource.dto.ResourceSummary;
 import com.sos.backend.resource.dto.ScheduleExceptionView;
 import com.sos.backend.resource.entity.Resource;
 import com.sos.backend.resource.entity.ResourceContact;
 import com.sos.backend.resource.entity.ResourceOpeningHours;
+import com.sos.backend.resource.entity.ResourceScheduleExceptionDay;
 import com.sos.backend.resource.entity.ResourceTranslation;
 import org.springframework.stereotype.Component;
 
@@ -28,16 +24,22 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Component
 public class ResourceMapper {
 
     public ResourceSummary toSummary(Resource resource, Double distanceKm, SupportedLocale locale) {
-        return toSummary(resource, distanceKm, locale, Instant.now());
+        return toSummary(resource, distanceKm, locale, Instant.now(), Collections.emptyMap());
     }
 
-    public ResourceSummary toSummary(Resource resource, Double distanceKm, SupportedLocale locale, Instant now) {
+    public ResourceSummary toSummary(Resource resource, Double distanceKm, SupportedLocale locale, Map<UUID, CityView> cityViewMap) {
+        return toSummary(resource, distanceKm, locale, Instant.now(), cityViewMap);
+    }
+
+    public ResourceSummary toSummary(Resource resource, Double distanceKm, SupportedLocale locale, Instant now, Map<UUID, CityView> cityViewMap) {
         if (resource == null) return null;
 
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
@@ -47,7 +49,7 @@ public class ResourceMapper {
         String description = tr != null ? tr.getDescription() : null;
 
         List<CategoryView> categories = mapCategories(resource.getCategories(), langTag);
-        CityView cityView = mapCity(resource.getCity(), langTag);
+        CityView cityView = (cityViewMap != null && resource.getCity() != null) ? cityViewMap.get(resource.getCity().getId()) : null;
         RegionView regionView = cityView != null ? cityView.region() : null;
         Coordinates coords = mapCoordinates(resource);
         List<ResourceContactView> contacts = mapContacts(resource.getContacts(), now);
@@ -72,10 +74,14 @@ public class ResourceMapper {
     }
 
     public ResourceDetail toDetail(Resource resource, Double distanceKm, SupportedLocale locale) {
-        return toDetail(resource, distanceKm, locale, Instant.now());
+        return toDetail(resource, distanceKm, locale, Instant.now(), Collections.emptyMap());
     }
 
-    public ResourceDetail toDetail(Resource resource, Double distanceKm, SupportedLocale locale, Instant now) {
+    public ResourceDetail toDetail(Resource resource, Double distanceKm, SupportedLocale locale, Map<UUID, CityView> cityViewMap) {
+        return toDetail(resource, distanceKm, locale, Instant.now(), cityViewMap);
+    }
+
+    public ResourceDetail toDetail(Resource resource, Double distanceKm, SupportedLocale locale, Instant now, Map<UUID, CityView> cityViewMap) {
         if (resource == null) return null;
 
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
@@ -87,7 +93,7 @@ public class ResourceMapper {
         String accessibilityNotes = tr != null ? tr.getAccessibilityNotes() : null;
 
         List<CategoryView> categories = mapCategories(resource.getCategories(), langTag);
-        CityView cityView = mapCity(resource.getCity(), langTag);
+        CityView cityView = (cityViewMap != null && resource.getCity() != null) ? cityViewMap.get(resource.getCity().getId()) : null;
         RegionView regionView = cityView != null ? cityView.region() : null;
         Coordinates coords = mapCoordinates(resource);
         List<ResourceContactView> contacts = mapContacts(resource.getContacts(), now);
@@ -142,43 +148,6 @@ public class ResourceMapper {
     }
 
     private CategoryTranslation selectCategoryTranslation(Set<CategoryTranslation> translations, String langTag) {
-        if (translations == null || translations.isEmpty()) return null;
-        return translations.stream()
-                .filter(t -> t.getLocale().equalsIgnoreCase(langTag))
-                .findFirst()
-                .orElseGet(() -> translations.stream()
-                        .filter(t -> t.getLocale().equalsIgnoreCase(SupportedLocale.FR_MA.languageTag()))
-                        .findFirst()
-                        .orElseGet(() -> translations.iterator().next()));
-    }
-
-    public CityView mapCity(City city, String langTag) {
-        if (city == null) return null;
-        CityTranslation cityTr = selectCityTranslation(city.getTranslations(), langTag);
-        String cityName = cityTr != null ? cityTr.getName() : city.getCode();
-        RegionView regionView = mapRegion(city.getRegion(), langTag);
-        return new CityView(city.getId(), city.getCode(), cityName, regionView);
-    }
-
-    private CityTranslation selectCityTranslation(Set<CityTranslation> translations, String langTag) {
-        if (translations == null || translations.isEmpty()) return null;
-        return translations.stream()
-                .filter(t -> t.getLocale().equalsIgnoreCase(langTag))
-                .findFirst()
-                .orElseGet(() -> translations.stream()
-                        .filter(t -> t.getLocale().equalsIgnoreCase(SupportedLocale.FR_MA.languageTag()))
-                        .findFirst()
-                        .orElseGet(() -> translations.iterator().next()));
-    }
-
-    public RegionView mapRegion(Region region, String langTag) {
-        if (region == null) return null;
-        RegionTranslation regTr = selectRegionTranslation(region.getTranslations(), langTag);
-        String regionName = regTr != null ? regTr.getName() : region.getCode();
-        return new RegionView(region.getId(), region.getCode(), regionName);
-    }
-
-    private RegionTranslation selectRegionTranslation(Set<RegionTranslation> translations, String langTag) {
         if (translations == null || translations.isEmpty()) return null;
         return translations.stream()
                 .filter(t -> t.getLocale().equalsIgnoreCase(langTag))

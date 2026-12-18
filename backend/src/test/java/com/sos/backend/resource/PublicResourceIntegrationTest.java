@@ -4,10 +4,9 @@ import com.sos.backend.category.entity.Category;
 import com.sos.backend.category.repository.CategoryRepository;
 import com.sos.backend.common.PageResponse;
 import com.sos.backend.common.SupportedLocale;
+import com.sos.backend.location.dto.LocationTranslation;
 import com.sos.backend.location.entity.City;
-import com.sos.backend.location.entity.Region;
-import com.sos.backend.location.repository.CityRepository;
-import com.sos.backend.location.repository.RegionRepository;
+import com.sos.backend.location.repository.LocationWriter;
 import com.sos.backend.resource.dto.ResourceDetail;
 import com.sos.backend.resource.dto.ResourceSearchQuery;
 import com.sos.backend.resource.dto.ResourceSummary;
@@ -19,6 +18,7 @@ import com.sos.backend.resource.entity.ResourceTranslation;
 import com.sos.backend.resource.entity.VerificationStatus;
 import com.sos.backend.resource.repository.ResourceRepository;
 import com.sos.backend.resource.service.PublicResourceService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +26,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -38,10 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Integration test for public resource visibility and search against PostgreSQL.
- * Run against a disposable PostgreSQL container with -Dsos.integration=true.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
                 "spring.datasource.url=jdbc:postgresql://localhost:55432/sos_auth_test",
@@ -61,13 +58,13 @@ class PublicResourceIntegrationTest {
     private ResourceRepository resourceRepository;
 
     @Autowired
-    private RegionRepository regionRepository;
-
-    @Autowired
-    private CityRepository cityRepository;
-
-    @Autowired
     private CategoryRepository categoryRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private City testCity;
     private Category testCategory;
@@ -81,14 +78,10 @@ class PublicResourceIntegrationTest {
     void setUpData() {
         resourceRepository.deleteAll();
 
-        Region region = new Region();
-        region.setCode("REG_TEST_" + UUID.randomUUID().toString().substring(0, 8));
-        region = regionRepository.save(region);
-
-        City city = new City();
-        city.setRegion(region);
-        city.setCode("CITY_TEST_" + UUID.randomUUID().toString().substring(0, 8));
-        testCity = cityRepository.save(city);
+        LocationWriter locationWriter = new LocationWriter(jdbcTemplate);
+        UUID regionId = locationWriter.region(null, "REG_TEST_" + UUID.randomUUID().toString().substring(0, 8), true, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Région Test")));
+        UUID cityId = locationWriter.city(null, regionId, "CITY_TEST_" + UUID.randomUUID().toString().substring(0, 8), true, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Ville Test")));
+        testCity = entityManager.find(City.class, cityId);
 
         Category category = new Category();
         category.setCode("CAT_TEST_" + UUID.randomUUID().toString().substring(0, 8));
@@ -139,27 +132,21 @@ class PublicResourceIntegrationTest {
     @Test
     @DisplayName("Only published & approved resources are visible publicly")
     void publicVisibilityRules() {
-        // 1. Published resource is visible
         Optional<ResourceDetail> visible = publicResourceService.findPublicResourceById(publishedApprovedResource.getId(), SupportedLocale.FR_MA);
         assertTrue(visible.isPresent(), "PUBLISHED & APPROVED resource must be visible");
 
-        // 2. Draft is invisible
         Optional<ResourceDetail> draft = publicResourceService.findPublicResourceById(draftResource.getId(), SupportedLocale.FR_MA);
         assertFalse(draft.isPresent(), "DRAFT resource must be invisible");
 
-        // 3. Suspended is invisible
         Optional<ResourceDetail> suspended = publicResourceService.findPublicResourceById(suspendedResource.getId(), SupportedLocale.FR_MA);
         assertFalse(suspended.isPresent(), "SUSPENDED resource must be invisible");
 
-        // 4. Archived is invisible
         Optional<ResourceDetail> archived = publicResourceService.findPublicResourceById(archivedResource.getId(), SupportedLocale.FR_MA);
         assertFalse(archived.isPresent(), "ARCHIVED resource must be invisible");
 
-        // 5. Verified but unpublished is invisible
         Optional<ResourceDetail> verUnpub = publicResourceService.findPublicResourceById(verifiedUnpublishedResource.getId(), SupportedLocale.FR_MA);
         assertFalse(verUnpub.isPresent(), "VERIFIED but DRAFT resource must be invisible");
 
-        // 6. Absent UUID returns empty
         Optional<ResourceDetail> absent = publicResourceService.findPublicResourceById(UUID.randomUUID(), SupportedLocale.FR_MA);
         assertFalse(absent.isPresent(), "Absent UUID must return Optional.empty()");
     }

@@ -3,11 +3,10 @@ package com.sos.backend.resource;
 import com.sos.backend.category.entity.Category;
 import com.sos.backend.category.entity.CategoryTranslation;
 import com.sos.backend.common.SupportedLocale;
+import com.sos.backend.location.dto.CityView;
+import com.sos.backend.location.dto.RegionView;
 import com.sos.backend.location.entity.City;
-import com.sos.backend.location.entity.CityTranslation;
 import com.sos.backend.location.entity.Region;
-import com.sos.backend.location.entity.RegionTranslation;
-import com.sos.backend.resource.dto.ResourceDetail;
 import com.sos.backend.resource.dto.ResourceSummary;
 import com.sos.backend.resource.entity.ContactType;
 import com.sos.backend.resource.entity.FeeStatus;
@@ -28,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -49,16 +49,17 @@ class ResourceMapperTest {
     @DisplayName("Maps feeStatus, translations fr-MA and ar-MA with fallback to French")
     void mapsTranslationsAndFeeStatus() {
         Resource resource = createSampleResource();
+        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
 
         // 1. fr-MA locale
-        ResourceSummary summaryFr = mapper.toSummary(resource, 2.5, SupportedLocale.FR_MA);
+        ResourceSummary summaryFr = mapper.toSummary(resource, 2.5, SupportedLocale.FR_MA, cityMap);
         assertEquals("Hôpital Avicenne", summaryFr.name());
         assertEquals("Centre hospitalier universitaire", summaryFr.description());
         assertEquals(FeeStatus.FREE, summaryFr.feeStatus());
         assertEquals(2.5, summaryFr.distanceKm());
 
         // 2. ar-MA locale
-        ResourceSummary summaryAr = mapper.toSummary(resource, 2.5, SupportedLocale.AR_MA);
+        ResourceSummary summaryAr = mapper.toSummary(resource, 2.5, SupportedLocale.AR_MA, cityMap);
         assertEquals("مستشفى ابن سينا", summaryAr.name());
         assertEquals("présentation ar", summaryAr.description());
 
@@ -67,7 +68,7 @@ class ResourceMapperTest {
         singleLangResource.setTranslations(Set.of(
                 new ResourceTranslation(singleLangResource.getId(), "fr-MA", "Hôpital Seul", "Desc", "Adr", "Acc")
         ));
-        ResourceSummary summaryFallback = mapper.toSummary(singleLangResource, null, SupportedLocale.AR_MA);
+        ResourceSummary summaryFallback = mapper.toSummary(singleLangResource, null, SupportedLocale.AR_MA, cityMap);
         assertEquals("Hôpital Seul", summaryFallback.name(), "Should fall back to fr-MA translation when ar-MA is absent");
     }
 
@@ -75,6 +76,7 @@ class ResourceMapperTest {
     @DisplayName("Excludes private or expired contacts from public summary")
     void excludesPrivateAndExpiredContacts() {
         Resource resource = createSampleResource();
+        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
 
         Instant now = Instant.now();
         ResourceContact validPublic = new ResourceContact();
@@ -102,7 +104,7 @@ class ResourceMapperTest {
 
         resource.setContacts(Set.of(validPublic, privateContact, expiredContact));
 
-        ResourceSummary summary = mapper.toSummary(resource, null, SupportedLocale.FR_MA, now);
+        ResourceSummary summary = mapper.toSummary(resource, null, SupportedLocale.FR_MA, now, cityMap);
 
         assertEquals(1, summary.contacts().size(), "Only public and non-expired contacts should be mapped");
         assertEquals("0537000000", summary.contacts().get(0).value());
@@ -114,8 +116,9 @@ class ResourceMapperTest {
         Resource resource = createSampleResource();
         resource.setLatitude(null);
         resource.setLongitude(null);
+        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
 
-        ResourceSummary summary = mapper.toSummary(resource, null, SupportedLocale.FR_MA);
+        ResourceSummary summary = mapper.toSummary(resource, null, SupportedLocale.FR_MA, cityMap);
         assertNull(summary.coordinates(), "Coordinates must be null when latitude/longitude are null");
     }
 
@@ -123,6 +126,8 @@ class ResourceMapperTest {
     @DisplayName("Serializes ResourceSummary JSON matching OpenAPI contract with 'type' field in contact")
     void serializesToJsonMatchingOpenApi() throws Exception {
         Resource resource = createSampleResource();
+        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
+
         Instant now = Instant.now();
         ResourceContact contact = new ResourceContact();
         contact.setId(UUID.randomUUID());
@@ -133,7 +138,7 @@ class ResourceMapperTest {
         contact.setValidUntil(now.plus(30, ChronoUnit.DAYS));
         resource.setContacts(Set.of(contact));
 
-        ResourceSummary summary = mapper.toSummary(resource, 1.2, SupportedLocale.FR_MA, now);
+        ResourceSummary summary = mapper.toSummary(resource, 1.2, SupportedLocale.FR_MA, now, cityMap);
 
         ObjectMapper objectMapper = new ObjectMapper();
         String json = objectMapper.writeValueAsString(summary);
@@ -145,18 +150,19 @@ class ResourceMapperTest {
         assertTrue(!json.contains("\"contactType\""), "Contact must not contain internal 'contactType' field");
     }
 
+    private Map<UUID, CityView> createSampleCityMap(UUID cityId) {
+        RegionView regionView = new RegionView(UUID.randomUUID(), "RABAT_SALE_KENITRA", "Rabat-Salé-Kénitra");
+        CityView cityView = new CityView(cityId, "RABAT", "Rabat", regionView);
+        return Map.of(cityId, cityView);
+    }
+
     private Resource createSampleResource() {
         UUID resId = UUID.randomUUID();
-        Region region = new Region();
-        region.setId(UUID.randomUUID());
-        region.setCode("RABAT_SALE_KENITRA");
-        region.setTranslations(Set.of(new RegionTranslation(region.getId(), "fr-MA", "Rabat-Salé-Kénitra")));
+        UUID regId = UUID.randomUUID();
+        UUID cityId = UUID.randomUUID();
 
-        City city = new City();
-        city.setId(UUID.randomUUID());
-        city.setRegion(region);
-        city.setCode("RABAT");
-        city.setTranslations(Set.of(new CityTranslation(city.getId(), "fr-MA", "Rabat")));
+        Region region = new Region(regId, "RABAT_SALE_KENITRA", true);
+        City city = new City(cityId, regId, "RABAT", true);
 
         Category category = new Category();
         category.setId(UUID.randomUUID());
@@ -187,7 +193,7 @@ class ResourceMapperTest {
         hours.setDayOfWeek((short) 1);
         hours.setOpensAt(LocalTime.of(8, 0));
         hours.setClosesAt(LocalTime.of(18, 0));
-        resource.setOpeningHours(Set.of(hours));
+        resource.getOpeningHours().add(hours);
 
         return resource;
     }

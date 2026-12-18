@@ -6,8 +6,10 @@ import com.sos.backend.common.PageMetadata;
 import com.sos.backend.common.PageResponse;
 import com.sos.backend.common.SupportedLocale;
 import com.sos.backend.exception.ApiException;
+import com.sos.backend.location.dto.CityView;
 import com.sos.backend.location.entity.City;
 import com.sos.backend.location.repository.CityRepository;
+import com.sos.backend.location.service.LocationService;
 import com.sos.backend.resource.dto.AdminResourceCreateRequest;
 import com.sos.backend.resource.dto.AdminResourceUpdateRequest;
 import com.sos.backend.resource.dto.OpeningHoursView;
@@ -28,6 +30,7 @@ import com.sos.backend.resource.entity.ResourceTranslation;
 import com.sos.backend.resource.entity.VerificationStatus;
 import com.sos.backend.resource.mapper.ResourceMapper;
 import com.sos.backend.resource.repository.ResourceRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -44,7 +47,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -52,20 +59,26 @@ public class AdminResourceService {
 
     private final ResourceRepository resourceRepository;
     private final CityRepository cityRepository;
+    private final LocationService locationService;
     private final CategoryRepository categoryRepository;
     private final ResourceMapper resourceMapper;
     private final JdbcTemplate jdbcTemplate;
+    private final EntityManager entityManager;
 
     public AdminResourceService(ResourceRepository resourceRepository,
                                 CityRepository cityRepository,
+                                LocationService locationService,
                                 CategoryRepository categoryRepository,
                                 ResourceMapper resourceMapper,
-                                JdbcTemplate jdbcTemplate) {
+                                JdbcTemplate jdbcTemplate,
+                                EntityManager entityManager) {
         this.resourceRepository = resourceRepository;
         this.cityRepository = cityRepository;
+        this.locationService = locationService;
         this.categoryRepository = categoryRepository;
         this.resourceMapper = resourceMapper;
         this.jdbcTemplate = jdbcTemplate;
+        this.entityManager = entityManager;
     }
 
     public PageResponse<ResourceSummary> findAdminResources(
@@ -75,6 +88,7 @@ public class AdminResourceService {
             Pageable pageable,
             SupportedLocale locale
     ) {
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
         Specification<Resource> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (publicationStatus != null) {
@@ -91,8 +105,14 @@ public class AdminResourceService {
         };
 
         Page<Resource> page = resourceRepository.findAll(spec, pageable);
+        Set<UUID> cityIds = page.getContent().stream()
+                .map(r -> r.getCity() != null ? r.getCity().getId() : null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(cityIds, langTag);
+
         List<ResourceSummary> content = page.getContent().stream()
-                .map(r -> resourceMapper.toSummary(r, null, locale))
+                .map(r -> resourceMapper.toSummary(r, null, locale, cityMap))
                 .toList();
 
         PageMetadata metadata = new PageMetadata(
@@ -110,15 +130,22 @@ public class AdminResourceService {
         if (resourceId == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Ressource introuvable");
         }
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
         Resource resource = resourceRepository.findById(resourceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Ressource introuvable"));
-        return resourceMapper.toDetail(resource, null, locale);
+
+        Map<UUID, CityView> cityMap = resource.getCity() != null ?
+                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+
+        return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
 
     @Transactional
     public ResourceDetail createResource(AdminResourceCreateRequest request, UUID adminUserId, SupportedLocale locale) {
-        City city = cityRepository.findById(request.cityId())
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Ville introuvable"));
+        City city = entityManager.find(City.class, request.cityId());
+        if (city == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ville introuvable");
+        }
 
         Resource resource = new Resource();
         resource.setCity(city);
@@ -136,7 +163,6 @@ public class AdminResourceService {
         resource.setCreatedByUserId(adminUserId);
         resource.setUpdatedByUserId(adminUserId);
 
-        // Translations
         if (request.translations() != null) {
             for (ResourceTranslationDto trDto : request.translations()) {
                 ResourceTranslation tr = new ResourceTranslation(
@@ -146,13 +172,11 @@ public class AdminResourceService {
             }
         }
 
-        // Categories
         if (request.categoryIds() != null) {
             List<Category> categories = categoryRepository.findAllById(request.categoryIds());
             resource.setCategories(new HashSet<>(categories));
         }
 
-        // Contacts
         if (request.contacts() != null) {
             for (ResourceContactWrite cDto : request.contacts()) {
                 ResourceContact contact = new ResourceContact();
@@ -165,7 +189,6 @@ public class AdminResourceService {
             }
         }
 
-        // Opening Hours
         if (request.openingHours() != null) {
             for (OpeningHoursView hDto : request.openingHours()) {
                 ResourceOpeningHours hours = new ResourceOpeningHours();
@@ -178,7 +201,10 @@ public class AdminResourceService {
         }
 
         resource = resourceRepository.save(resource);
-        return resourceMapper.toDetail(resource, null, locale);
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
+        Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(Set.of(city.getId()), langTag);
+
+        return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
 
     @Transactional
@@ -187,8 +213,10 @@ public class AdminResourceService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Ressource introuvable"));
 
         if (request.cityId() != null) {
-            City city = cityRepository.findById(request.cityId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Ville introuvable"));
+            City city = entityManager.find(City.class, request.cityId());
+            if (city == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Ville introuvable");
+            }
             resource.setCity(city);
         }
 
@@ -224,7 +252,11 @@ public class AdminResourceService {
         resource.setUpdatedAt(Instant.now());
 
         resource = resourceRepository.save(resource);
-        return resourceMapper.toDetail(resource, null, locale);
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
+        Map<UUID, CityView> cityMap = resource.getCity() != null ?
+                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+
+        return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
 
     @Transactional
@@ -253,13 +285,16 @@ public class AdminResourceService {
 
         resource = resourceRepository.save(resource);
 
-        // Insert into resource_status_history
         jdbcTemplate.update(
                 "INSERT INTO sos.resource_status_history (resource_id, from_publication_status, to_publication_status, from_moderation_status, to_moderation_status, changed_by_user_id, reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 resource.getId(), oldPub.name(), request.publicationStatus().name(), oldMod.name(), request.moderationStatus().name(), adminUserId, request.reason()
         );
 
-        return resourceMapper.toDetail(resource, null, locale);
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
+        Map<UUID, CityView> cityMap = resource.getCity() != null ?
+                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+
+        return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
 
     @Transactional
@@ -267,18 +302,22 @@ public class AdminResourceService {
         Resource resource = resourceRepository.findById(resourceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Ressource introuvable"));
 
-        resource.setVerificationStatus(VerificationStatus.valueOf(request.outcome() == null ? "VERIFIED" : request.outcome()));
+        VerificationStatus mappedStatus = mapOutcomeToStatus(request.outcome());
+        resource.setVerificationStatus(mappedStatus);
         resource.setUpdatedByUserId(adminUserId);
         resource.setUpdatedAt(Instant.now());
         resource = resourceRepository.save(resource);
 
-        // Insert into resource_verifications (append-only)
         jdbcTemplate.update(
                 "INSERT INTO sos.resource_verifications (resource_id, source_id, outcome, checked_at, valid_until, checked_by_user_id, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 resource.getId(), request.sourceId(), request.outcome(), java.sql.Timestamp.from(request.checkedAt()), request.validUntil() != null ? java.sql.Timestamp.from(request.validUntil()) : null, adminUserId, request.notes()
         );
 
-        return resourceMapper.toDetail(resource, null, locale);
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
+        Map<UUID, CityView> cityMap = resource.getCity() != null ?
+                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+
+        return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
 
     @Transactional
@@ -291,17 +330,31 @@ public class AdminResourceService {
                 .findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Contact introuvable pour cette ressource"));
 
-        contact.setVerificationStatus(VerificationStatus.valueOf(request.outcome() == null ? "VERIFIED" : request.outcome()));
+        VerificationStatus mappedStatus = mapOutcomeToStatus(request.outcome());
+        contact.setVerificationStatus(mappedStatus);
         contact.setVerifiedAt(request.checkedAt());
         contact.setValidUntil(request.validUntil());
         resourceRepository.save(resource);
 
-        // Insert into resource_contact_verifications (append-only)
         jdbcTemplate.update(
                 "INSERT INTO sos.resource_contact_verifications (resource_contact_id, source_id, outcome, checked_at, valid_until, checked_by_user_id, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 contact.getId(), request.sourceId(), request.outcome(), java.sql.Timestamp.from(request.checkedAt()), request.validUntil() != null ? java.sql.Timestamp.from(request.validUntil()) : null, adminUserId, request.notes()
         );
 
-        return resourceMapper.toDetail(resource, null, locale);
+        String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
+        Map<UUID, CityView> cityMap = resource.getCity() != null ?
+                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+
+        return resourceMapper.toDetail(resource, null, locale, cityMap);
+    }
+
+    private VerificationStatus mapOutcomeToStatus(String outcome) {
+        if (outcome == null) return VerificationStatus.VERIFIED;
+        return switch (outcome.toUpperCase()) {
+            case "CONFIRMED" -> VerificationStatus.VERIFIED;
+            case "NOT_CONFIRMED" -> VerificationStatus.UNVERIFIED;
+            case "UNREACHABLE" -> VerificationStatus.EXPIRED;
+            default -> VerificationStatus.VERIFIED;
+        };
     }
 }
