@@ -1,5 +1,7 @@
 package com.supmti.sos_application.core.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -154,7 +156,7 @@ fun SOSSearchBar(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Rechercher un service…",
+    placeholder: String = stringResource(R.string.search_prompt),
     onFilterClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -185,7 +187,7 @@ fun SOSSearchBar(
             SOSIconButton(
                 onClick = onFilterClick,
                 icon = Icons.Outlined.Tune,
-                contentDescription = "Filtres",
+                contentDescription = stringResource(R.string.filters),
                 tint = SOSColors.Primary,
                 modifier = Modifier
                     .size(48.dp)
@@ -218,7 +220,7 @@ fun SOSCitySelector(
         Text(cityName, color = SOSColors.TextPrimary, style = MaterialTheme.typography.labelLarge)
         Icon(
             Icons.Outlined.ExpandMore,
-            contentDescription = if (onClick == null) null else "Choisir une ville",
+            contentDescription = if (onClick == null) null else stringResource(R.string.select_city),
             tint = SOSColors.TextSecondary,
         )
     }
@@ -313,7 +315,7 @@ fun SOSResourceCard(
                 SOSIconButton(
                     onClick = {},
                     icon = Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Ajouter aux favoris (démonstration)",
+                    contentDescription = stringResource(R.string.demo_add),
                     enabled = actionsEnabled,
                 )
             }
@@ -327,15 +329,15 @@ fun SOSResourceCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                 Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = SOSColors.TextSecondary, modifier = Modifier.size(18.dp))
                 Text(resource.locationLabel, color = SOSColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
-                SOSStatusBadge("Démonstration", background = SOSColors.LightYellow, foreground = SOSColors.TextPrimary)
+                SOSStatusBadge(stringResource(R.string.demo), background = SOSColors.LightYellow, foreground = SOSColors.TextPrimary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small), verticalAlignment = Alignment.CenterVertically) {
-                SOSPrimaryButton("Détails", onDetails, modifier = Modifier.weight(1f), enabled = actionsEnabled)
-                SOSSecondaryButton("Itinéraire", onDirections, icon = Icons.Outlined.Navigation, enabled = actionsEnabled)
+                SOSPrimaryButton(stringResource(R.string.details), onDetails, modifier = Modifier.weight(1f), enabled = actionsEnabled)
+                SOSSecondaryButton(stringResource(R.string.directions), onDirections, icon = Icons.Outlined.Navigation, enabled = actionsEnabled)
                 SOSIconButton(
                     onClick = onCall,
                     icon = Icons.Outlined.Phone,
-                    contentDescription = if (callEnabled) "Appeler ${resource.name}" else "Appel désactivé : aucun numéro vérifié",
+                    contentDescription = if (callEnabled) stringResource(R.string.call_named, resource.name) else stringResource(R.string.no_call),
                     tint = if (callEnabled) SOSColors.Emergency else SOSColors.TextSecondary,
                     enabled = callEnabled,
                     modifier = Modifier.background(
@@ -368,11 +370,11 @@ fun SOSEmergencyCard(
                 }
                 Column {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Numéro officiel à vérifier", style = MaterialTheme.typography.bodySmall, color = SOSColors.TextSecondary)
+                    Text(stringResource(R.string.unverified_number), style = MaterialTheme.typography.bodySmall, color = SOSColors.TextSecondary)
                 }
             }
             SOSEmergencyButton(
-                text = if (canCall) "Appeler" else "Appel indisponible",
+                text = if (canCall) stringResource(R.string.call) else stringResource(R.string.call_unavailable),
                 onClick = { verifiedPhoneNumber?.let(onCall) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = canCall,
@@ -411,7 +413,7 @@ fun SOSVerifiedBadge(
             modifier = Modifier.size(14.dp),
             tint = if (verified) SOSColors.Success else SOSColors.TextSecondary,
         )
-        Text(if (verified) "Vérifié" else "Non vérifié", color = if (verified) SOSColors.Success else SOSColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+        Text(if (verified) stringResource(R.string.verified) else stringResource(R.string.unverified), color = if (verified) SOSColors.Success else SOSColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -427,7 +429,7 @@ fun SOSTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            SOSIconButton(onBack, Icons.AutoMirrored.Outlined.ArrowBack, "Retour")
+            SOSIconButton(onBack, Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back))
             Spacer(Modifier.width(SOSSpacing.Small))
         }
         Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -460,7 +462,7 @@ fun SOSEmptyState(
 
 @Composable
 fun SOSLoadingState(
-    message: String = "Chargement…",
+    message: String = stringResource(R.string.loading),
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -486,7 +488,7 @@ fun SOSErrorState(
     ) {
         Icon(Icons.Outlined.Info, contentDescription = null, tint = SOSColors.Emergency, modifier = Modifier.size(32.dp))
         Text(message, color = SOSColors.TextSecondary, textAlign = TextAlign.Center)
-        SOSSecondaryButton("Réessayer", onRetry)
+        SOSSecondaryButton(stringResource(R.string.try_again), onRetry)
     }
 }
 
@@ -504,31 +506,33 @@ fun SOSSectionHeader(
 }
 
 @Preview(showBackground = true)
-@Composable private fun SOSPrimaryButtonPreview() = SOSTheme { SOSPrimaryButton("Continuer", {}) }
+@Composable private fun SOSPrimaryButtonPreview() = SOSTheme { SOSPrimaryButton(stringResource(R.string.continue_label), {}) }
 @Preview(showBackground = true)
-@Composable private fun SOSSecondaryButtonPreview() = SOSTheme { SOSSecondaryButton("Itinéraire", {}, icon = Icons.Outlined.Navigation) }
+@Composable private fun SOSSecondaryButtonPreview() = SOSTheme { SOSSecondaryButton(stringResource(R.string.directions), {}, icon = Icons.Outlined.Navigation) }
 @Preview(showBackground = true)
-@Composable private fun SOSEmergencyButtonPreview() = SOSTheme { SOSEmergencyButton("Appel indisponible", {}, enabled = false) }
+@Composable private fun SOSEmergencyButtonPreview() = SOSTheme { SOSEmergencyButton(stringResource(R.string.call_unavailable), {}, enabled = false) }
 @Preview(showBackground = true)
-@Composable private fun SOSIconButtonPreview() = SOSTheme { SOSIconButton({}, Icons.Outlined.Tune, "Filtres") }
+@Composable private fun SOSIconButtonPreview() = SOSTheme { SOSIconButton({}, Icons.Outlined.Tune, stringResource(R.string.filters)) }
 @Preview(showBackground = true)
 @Composable private fun SOSSearchBarPreview() = SOSTheme { SOSSearchBar("", {}, onFilterClick = {}) }
 @Preview(showBackground = true)
-@Composable private fun SOSCitySelectorPreview() = SOSTheme { SOSCitySelector("Témara", {}) }
+@Composable private fun SOSCitySelectorPreview() = SOSTheme { SOSCitySelector(stringResource(R.string.city), {}) }
 @Preview(showBackground = true)
-@Composable private fun SOSFilterChipPreview() = SOSTheme { SOSFilterChip("Santé", false, {}) }
+@Composable private fun SOSFilterChipPreview() = SOSTheme { SOSFilterChip(stringResource(R.string.health), false, {}) }
 @Preview(showBackground = true)
-@Composable private fun SOSCategoryCardPreview() = SOSTheme { SOSCategoryCard("Santé", Icons.Outlined.Info, {}) }
+@Composable private fun SOSCategoryCardPreview() = SOSTheme { SOSCategoryCard(stringResource(R.string.health), Icons.Outlined.Info, {}) }
 @Preview(showBackground = true)
-@Composable private fun SOSResourceCardPreview() = SOSTheme { SOSResourceCard(demoResourceExample, Icons.Outlined.Info) }
+@Composable private fun SOSResourceCardPreview() = SOSTheme { SOSResourceCard(demoResourceExample.copy(name = stringResource(R.string.demo_health),
+            category = stringResource(R.string.demo_health_category), description = stringResource(R.string.demo_health_text),
+            locationLabel = stringResource(R.string.demo)), Icons.Outlined.Info) }
 @Preview(showBackground = true)
-@Composable private fun SOSEmergencyCardPreview() = SOSTheme { SOSEmergencyCard("Police secours", Icons.Outlined.Info) }
+@Composable private fun SOSEmergencyCardPreview() = SOSTheme { SOSEmergencyCard(stringResource(R.string.police), Icons.Outlined.Info) }
 @Preview(showBackground = true)
-@Composable private fun SOSStatusBadgePreview() = SOSTheme { SOSStatusBadge("Démonstration", background = SOSColors.LightYellow, foreground = SOSColors.TextPrimary) }
+@Composable private fun SOSStatusBadgePreview() = SOSTheme { SOSStatusBadge(stringResource(R.string.demo), background = SOSColors.LightYellow, foreground = SOSColors.TextPrimary) }
 @Preview(showBackground = true)
 @Composable private fun SOSVerifiedBadgePreview() = SOSTheme { SOSVerifiedBadge(verified = false) }
 @Preview(showBackground = true)
-@Composable private fun SOSTopBarPreview() = SOSTheme { SOSTopBar("Accueil") }
+@Composable private fun SOSTopBarPreview() = SOSTheme { SOSTopBar(stringResource(R.string.nav_home)) }
 @Preview(showBackground = true)
 @Composable private fun SOSEmptyStatePreview() = SOSTheme { SOSEmptyState("Aucun favori", "Vos ressources enregistrées apparaîtront ici.") }
 @Preview(showBackground = true)
@@ -537,5 +541,5 @@ fun SOSSectionHeader(
 @Composable private fun SOSErrorStatePreview() = SOSTheme { SOSErrorState("Une erreur est survenue.", {}) }
 @Preview(showBackground = true)
 @Composable private fun SOSSectionHeaderPreview() = SOSTheme {
-    SOSSectionHeader(title = "Catégories", actionLabel = "Voir tout", onAction = {})
+    SOSSectionHeader(title = stringResource(R.string.categories), actionLabel = stringResource(R.string.see_all), onAction = {})
 }
