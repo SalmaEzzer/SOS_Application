@@ -49,7 +49,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import com.supmti.sos_application.features.contributions.ContributionsViewModelFactory
+import com.supmti.sos_application.features.contributions.ProposalViewModel
+import com.supmti.sos_application.features.contributions.ReportViewModel
+import com.supmti.sos_application.features.contributions.ui.ProposalFormScreen
+import com.supmti.sos_application.features.contributions.ui.ProposalListScreen
+import com.supmti.sos_application.features.contributions.ui.ReportFormScreen
+import com.supmti.sos_application.features.contributions.ui.ReportListScreen
+import java.util.UUID
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -82,6 +91,24 @@ import com.supmti.sos_application.features.settings.LanguageViewModel
 import com.supmti.sos_application.features.settings.SecurityViewModel
 import com.supmti.sos_application.features.settings.SettingsScreen
 
+internal object ContributionRoutes {
+    const val Proposals = "contributions/proposals"
+    const val NewProposal = "contributions/proposals/new"
+    const val Reports = "contributions/reports"
+    const val NewReport = "contributions/reports/new"
+}
+
+// Callbacks for public screens, including future resource details.
+internal class ContributionActions(private val nav: NavHostController) {
+    fun propose() = nav.navigate(ContributionRoutes.NewProposal) { launchSingleTop = true }
+
+    fun report(resourceId: UUID? = null) {
+        if (nav.currentDestination?.route == ContributionRoutes.NewReport) return
+        nav.navigate(ContributionRoutes.NewReport)
+        nav.currentBackStackEntry?.savedStateHandle?.set("resourceId", resourceId?.toString())
+    }
+}
+
 private object SOSRoutes {
     const val Home = "home"
     const val Search = "search"
@@ -108,6 +135,7 @@ private data class BottomDestination(
 @Composable
 fun SOSNavigation() {
     val navController = rememberNavController()
+    val contributions = remember(navController) { ContributionActions(navController) }
     val navEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navEntry?.destination?.route ?: SOSRoutes.Home
 
@@ -186,6 +214,7 @@ fun SOSNavigation() {
         ) {
             composable(SOSRoutes.Home) {
                 HomeScreen(
+                    onPropose = contributions::propose,
                     onSettings = { openAccount(SOSRoutes.Settings) },
                     onOpenProfile = { navController.navigate(SOSRoutes.Profile) { launchSingleTop = true } },
                     onSearch = { navController.navigate(SOSRoutes.Search) },
@@ -223,7 +252,54 @@ fun SOSNavigation() {
                 } else {
                     PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) { client ->
                         ProfileScreen(client, onBack = { navController.popBackStack() }, onLogout = { logout.logout(client) },
-                            onSettings = { openAccount(SOSRoutes.Settings) })
+                            onSettings = { openAccount(SOSRoutes.Settings) },
+                            onProposals = { navController.navigate(ContributionRoutes.Proposals) { launchSingleTop = true } },
+                            onReports = { navController.navigate(ContributionRoutes.Reports) { launchSingleTop = true } })
+                    }
+                }
+            }
+            listOf(
+                ContributionRoutes.Proposals, ContributionRoutes.NewProposal,
+                ContributionRoutes.Reports, ContributionRoutes.NewReport,
+            ).forEach { route ->
+                composable(route) { entry ->
+                    PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) { api ->
+                        if (generation != api.sessionManager.generation()) return@PrivateDestination
+                        key(generation) {
+                            val factory = remember(api) { ContributionsViewModelFactory(api) }
+                            val back: () -> Unit = {
+                                if (navController.currentBackStackEntry == entry) navController.popBackStack()
+                            }
+                            fun submitted(list: String) {
+                                if (api.sessionManager.generation() != generation ||
+                                    navController.currentBackStackEntry != entry) return
+                                navController.navigate(list) {
+                                    popUpTo(route) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                            when (route) {
+                                ContributionRoutes.Proposals, ContributionRoutes.NewProposal -> {
+                                    val model = viewModel<ProposalViewModel>(key = "proposals-$generation", factory = factory)
+                                    if (route == ContributionRoutes.Proposals) {
+                                        ProposalListScreen(model, onBack = back, onCreateProposal = contributions::propose)
+                                    } else {
+                                        ProposalFormScreen(model, onBack = back,
+                                            onSubmitted = { submitted(ContributionRoutes.Proposals) })
+                                    }
+                                }
+                                else -> {
+                                    val model = viewModel<ReportViewModel>(key = "reports-$generation", factory = factory)
+                                    if (route == ContributionRoutes.Reports) {
+                                        ReportListScreen(model, onBack = back, onCreateReport = { contributions.report() })
+                                    } else {
+                                        ReportFormScreen(model, onBack = back,
+                                            initialResourceId = entry.savedStateHandle.get<String>("resourceId"),
+                                            onSubmitted = { submitted(ContributionRoutes.Reports) })
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

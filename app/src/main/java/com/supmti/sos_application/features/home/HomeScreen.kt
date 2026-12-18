@@ -48,6 +48,7 @@ import com.supmti.sos_application.R
 import com.supmti.sos_application.core.network.UiState
 import com.supmti.sos_application.core.ui.components.SOSCategoryCard
 import com.supmti.sos_application.core.ui.components.SOSCitySelector
+import com.supmti.sos_application.core.ui.components.SOSSecondaryButton
 import com.supmti.sos_application.core.ui.components.SOSEmergencyButton
 import com.supmti.sos_application.core.ui.components.SOSEmptyState
 import com.supmti.sos_application.core.ui.components.SOSErrorState
@@ -73,6 +74,8 @@ fun HomeScreen(
     onOpenComponents: (() -> Unit)?,
     onOpenNetworkDebug: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onPropose: (() -> Unit)? = null,
+
 ) {
     var query by remember { mutableStateOf("") }
     val categoriesState by viewModel.categoriesState.collectAsState()
@@ -177,6 +180,9 @@ fun HomeScreen(
                 }
             }
 
+            onPropose?.let {
+                SOSSecondaryButton(stringResource(R.string.proposal_form_title), it, Modifier.fillMaxWidth())
+            }
             SOSSectionHeader(stringResource(R.string.nearby), actionLabel = stringResource(R.string.search_action), onAction = onSearch)
             when (val resState = resourcesState) {
                 is UiState.Loading -> SOSLoadingState(message = stringResource(R.string.loading_resources))
