@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
-                "spring.datasource.url=jdbc:postgresql://localhost:55432/sos_auth_test",
+                "spring.datasource.url=jdbc:postgresql://localhost:${sos.test.port:55449}/sos_auth_test",
                 "spring.datasource.username=sos_test",
                 "spring.datasource.password=auth-test-only",
                 "spring.flyway.baseline-on-migrate=true",
@@ -78,6 +78,7 @@ class PublicResourceIntegrationTest {
 
     @BeforeEach
     void setUpData() {
+        jdbcTemplate.execute("truncate table sos.report_status_history, sos.reports, sos.resource_proposal_status_history, sos.resource_proposals cascade");
         resourceRepository.deleteAll();
 
         LocationWriter locationWriter = new LocationWriter(jdbcTemplate);

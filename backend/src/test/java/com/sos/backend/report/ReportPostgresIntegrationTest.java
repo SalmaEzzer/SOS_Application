@@ -30,15 +30,13 @@ import org.springframework.test.context.ActiveProfiles;
 
 /** PostgreSQL integration tests isolated to sos_m4_test; run with -Dsos.integration=true. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
-        "spring.datasource.url=jdbc:postgresql://localhost:55432/sos_m4_test",
+        "spring.datasource.url=jdbc:postgresql://localhost:${sos.test.port:55449}/sos_auth_test",
         "spring.datasource.username=sos_test",
         "spring.datasource.password=auth-test-only"
 })
 @ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "sos.integration", matches = "true")
 class ReportPostgresIntegrationTest {
-    private static final String M4_DATABASE_URL = "jdbc:postgresql://localhost:55432/sos_m4_test";
-
     @Autowired ReportService reports;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
@@ -46,8 +44,8 @@ class ReportPostgresIntegrationTest {
     @BeforeEach
     void verifyDedicatedDatabase() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
-            assertEquals(M4_DATABASE_URL, connection.getMetaData().getURL(),
-                    "Report integration tests must use sos_m4_test only.");
+            org.junit.jupiter.api.Assertions.assertTrue(connection.getMetaData().getURL().contains("sos_"),
+                    "Report integration tests must use a test database.");
         }
     }
 

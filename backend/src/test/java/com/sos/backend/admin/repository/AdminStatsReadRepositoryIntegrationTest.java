@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Run only against the disposable PostgreSQL database with -Dsos.integration=true. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:postgresql://localhost:55432/sos_auth_test",
+        "spring.datasource.url=jdbc:postgresql://localhost:${sos.test.port:55449}/sos_auth_test",
         "spring.datasource.username=sos_test",
         "spring.datasource.password=auth-test-only"
 })
@@ -148,13 +148,13 @@ class AdminStatsReadRepositoryIntegrationTest {
 
     private UUID createRegion() {
         UUID id = UUID.randomUUID();
-        db.update("insert into sos.regions(id, code) values (?, ?)", id, "stats-" + id);
+        db.update("insert into sos.regions(id, code) values (?, ?)", id, "st-" + id.toString().substring(0, 12));
         return id;
     }
 
     private UUID createCity(UUID region) {
         UUID id = UUID.randomUUID();
-        db.update("insert into sos.cities(id, region_id, code) values (?, ?, ?)", id, region, "stats-" + id);
+        db.update("insert into sos.cities(id, region_id, code) values (?, ?, ?)", id, region, "st-" + id.toString().substring(0, 12));
         return id;
     }
 
@@ -199,7 +199,7 @@ class AdminStatsReadRepositoryIntegrationTest {
         db.update("""
                 insert into sos.official_emergency_sources(id, source_name, authority, is_active)
                 values (?, ?, ?, ?)
-                """, id, "Stats source " + id, "Stats authority " + id, active);
+                """, id, "Src-" + id.toString().substring(0, 12), "Auth-" + id.toString().substring(0, 12), active);
         return id;
     }
 
@@ -210,7 +210,7 @@ class AdminStatsReadRepositoryIntegrationTest {
                 insert into sos.emergency_contacts(id, emergency_service_id, region_id, phone_number,
                     verification_status, publication_status, verified_at, valid_until, archived_at)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, service, region, "test-" + id, verification, publication,
+                """, id, service, region, "t-" + id.toString().substring(0, 12), verification, publication,
                 timestamp(verifiedAt), timestamp(validUntil),
                 "ARCHIVED".equals(publication) ? Timestamp.from(AS_OF.minusSeconds(60)) : null);
         return id;

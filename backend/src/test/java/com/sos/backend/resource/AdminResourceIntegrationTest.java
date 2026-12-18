@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
-                "spring.datasource.url=jdbc:postgresql://localhost:55432/sos_auth_test",
+                "spring.datasource.url=jdbc:postgresql://localhost:${sos.test.port:55449}/sos_auth_test",
                 "spring.datasource.username=sos_test",
                 "spring.datasource.password=auth-test-only",
                 "spring.flyway.baseline-on-migrate=true",

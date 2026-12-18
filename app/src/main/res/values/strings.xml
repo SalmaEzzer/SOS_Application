@@ -33,4 +33,7 @@
     <string name="no_hours">Horaires non renseignés.</string>
     <string name="day_format">Jour %1$d : de %2$s à %3$s</string>
     <string name="all_filter">Tous</string>
+    <string name="sos_map_detail">Voir la fiche de la ressource</string>
+    <string name="sos_map_nearby_privacy">La recherche envoie votre position à SOS. Jusqu’à 50 ressources dans un rayon de 5 km.</string>
+    <string name="sos_map_nearby_locate">Utiliser ma position et rechercher</string>
 </resources>
