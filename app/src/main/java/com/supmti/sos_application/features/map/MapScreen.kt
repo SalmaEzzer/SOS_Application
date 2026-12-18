@@ -107,7 +107,7 @@ private fun MapContent(modifier: Modifier, activity: ComponentActivity?, openDet
     ) {
         SOSTopBar(stringResource(R.string.sos_map_title))
         LibertyMap(model, state)
-        state.overlay.selected?.let { marker -> SOSSecondaryButton(marker.title, { openDetail(marker.resourceId.toString()) }) }
+        state.overlay.visible.take(5).forEach { marker -> SOSSecondaryButton(marker.title, { openDetail(marker.resourceId.toString()) }) }
         when (state.nearby) {
             NearbyStatus.LOADING -> SOSLoadingState(stringResource(R.string.sos_nearby_loading))
             NearbyStatus.ERROR -> SOSErrorState(stringResource(R.string.sos_nearby_error), model::refreshMarkers)

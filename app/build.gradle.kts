@@ -22,7 +22,9 @@ tasks.configureEach {
     }
 }
 
+val offlineMap = providers.gradleProperty("sosOfflineMap").orNull == "true"
 android {
+    sourceSets.getByName("main").java.srcDir(if (offlineMap) "src/mapOffline/java" else "src/mapLibre/java")
     namespace = "com.supmti.sos_application"
     compileSdk {
         version = release(37)
@@ -61,7 +63,7 @@ android {
 }
 
 dependencies {
-    implementation(libs.maplibre.android)
+    if (!offlineMap) implementation(libs.maplibre.android)
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
