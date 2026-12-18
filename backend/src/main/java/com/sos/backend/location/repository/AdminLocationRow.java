@@ -4,6 +4,7 @@ import java.util.UUID;
 
 public interface AdminLocationRow {
     UUID getId();
+    UUID getRegionId();
     String getCode();
     boolean getActive();
     String getFrench();

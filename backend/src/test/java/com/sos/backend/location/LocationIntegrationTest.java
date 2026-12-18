@@ -3,6 +3,14 @@ package com.sos.backend.location;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.sos.backend.location.service.AdminLocationService;
+import com.sos.backend.location.service.LocationService;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +37,56 @@ class LocationIntegrationTest {
     private static final String LIST = REGIONS + "/{id}/cities";
     private static final String CITY = "/api/v1/locations/cities/{id}";
     @Autowired MockMvc mvc;
+    @Autowired LocationService locations;
+    @Autowired AdminLocationService admin;
+    @Autowired EntityManagerFactory factory;
+
+    @Test
+    void batchesHaveConstantQueryCountAndRespectVisibility() {
+        var stats = factory.unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long start = stats.getPrepareStatementCount();
+            assertTrue(locations.findPublicCitiesByIds(List.of(), "fr-MA").isEmpty());
+            assertTrue(admin.findAdminCitiesByIds(List.of()).isEmpty());
+            assertEquals(start, stats.getPrepareStatementCount());
+
+            var ids = List.of(city, city, fallback, orphan, inactive, UUID.randomUUID());
+            var visible = locations.findPublicCitiesByIds(ids, "ar-MA");
+            assertEquals(start + 2, stats.getPrepareStatementCount());
+            assertEquals(Set.of(city, fallback), visible.keySet());
+            assertEquals("مدينة اختبار", visible.get(city).name());
+            assertEquals("منطقة اختبار", visible.get(city).region().name());
+            assertEquals("Zulu", visible.get(fallback).name());
+
+            var all = admin.findAdminCitiesByIds(ids);
+            assertEquals(start + 4, stats.getPrepareStatementCount());
+            assertEquals(Set.of(city, fallback, inactive, orphan), all.keySet());
+            assertFalse(all.get(inactive).city().isActive());
+            assertFalse(all.get(orphan).region().isActive());
+            assertEquals(hidden, all.get(orphan).city().regionId());
+            assertEquals(2, all.get(city).region().translations().size());
+            assertEquals(2, all.get(city).city().translations().size());
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
+    void multipleActiveParentsAndFrenchFallback() {
+        db.update("update sos.regions set is_active=true where id=?", hidden);
+        var ids = List.of(city, orphan);
+        var fr = locations.findPublicCitiesByIds(ids, "fr-MA");
+        assertEquals("Alpha", fr.get(city).name());
+        assertEquals(region, fr.get(city).region().id());
+        assertEquals(hidden, fr.get(orphan).region().id());
+        var ar = locations.findPublicCitiesByIds(ids, "ar-MA");
+        assertEquals("Off", ar.get(orphan).region().name());
+        assertEquals("Hidden", ar.get(orphan).name());
+        assertTrue(locations.findPublicCitiesByIds(List.of(UUID.randomUUID()), "fr-MA").isEmpty());
+    }
+
     @Autowired JdbcTemplate db;
     private final UUID region = UUID.randomUUID();
     private final UUID hidden = UUID.randomUUID();

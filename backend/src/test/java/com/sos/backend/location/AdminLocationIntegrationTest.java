@@ -75,6 +75,8 @@ class AdminLocationIntegrationTest {
     private UUID create(String code, UUID region) throws Exception {
         String path = region == null ? REGIONS : CITIES;
         var response = perform(post(path).content(body(code, region))).andExpect(status().isCreated())
+                .andExpect(region == null ? jsonPath("$.regionId").doesNotHaveJsonPath()
+                        : jsonPath("$.regionId").value(region.toString()))
                 .andExpect(header().exists("Location")).andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.isActive").value(true))
                 .andExpect(jsonPath("$.translations[1].name").value("اختبار")).andReturn().getResponse();

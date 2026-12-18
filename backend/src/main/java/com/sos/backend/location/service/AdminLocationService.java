@@ -7,7 +7,11 @@ import com.sos.backend.exception.ApiException;
 import com.sos.backend.location.dto.*;
 import com.sos.backend.location.repository.*;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +36,20 @@ public class AdminLocationService {
         this.regions = regions;
         this.cities = cities;
         this.writer = writer;
+    }
+
+    public record AdminCityWithRegion(AdminLocationView city, AdminLocationView region) {}
+
+    public Map<UUID, AdminCityWithRegion> findAdminCitiesByIds(Collection<UUID> cityIds) {
+        if (cityIds.isEmpty()) return Map.of();
+        var rows = cities.adminByIds(Set.copyOf(cityIds));
+        if (rows.isEmpty()) return Map.of();
+        var parents = rows.stream().map(AdminLocationRow::getRegionId).collect(Collectors.toSet());
+        var byId = regions.adminByIds(parents).stream()
+                .collect(Collectors.toMap(AdminLocationRow::getId, row -> row));
+        return rows.stream().filter(row -> byId.containsKey(row.getRegionId()))
+                .collect(Collectors.toUnmodifiableMap(AdminLocationRow::getId,
+                        row -> new AdminCityWithRegion(view(row), view(byId.get(row.getRegionId())))));
     }
 
     public PageResponse<AdminLocationView> regions(int page, int size, String sort) {
@@ -103,7 +121,7 @@ public class AdminLocationService {
         var names = new ArrayList<LocationTranslation>();
         if (row.getFrench() != null) names.add(new LocationTranslation(SupportedLocale.FR_MA, row.getFrench()));
         if (row.getArabic() != null) names.add(new LocationTranslation(SupportedLocale.AR_MA, row.getArabic()));
-        return new AdminLocationView(row.getId(), row.getCode(), row.getActive(), names);
+        return new AdminLocationView(row.getId(), row.getCode(), row.getActive(), names, row.getRegionId());
     }
 
     private void audit(UUID actor, String type, boolean created, AdminLocationView result) {

@@ -2,6 +2,8 @@ package com.sos.backend.location.repository;
 
 import com.sos.backend.location.entity.City;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,7 +12,7 @@ import org.springframework.data.repository.Repository;
 
 public interface CityRepository extends Repository<City, UUID> {
     String ADMIN_SELECT = """
-            select x.id as id, x.code as code, x.active as active,
+            select x.id as id, x.code as code, x.active as active, x.regionId as regionId,
                    fr.name as french, ar.name as arabic, coalesce(fr.name, ar.name, x.code) as name
             from City x
             left join CityTranslation fr on fr.id.cityId = x.id and fr.id.locale = 'fr-MA'
@@ -22,6 +24,9 @@ public interface CityRepository extends Repository<City, UUID> {
               and (:active is null or x.active = :active)
             """)
     Page<AdminLocationRow> listAdmin(UUID regionId, Boolean active, Pageable pageable);
+
+    @Query(ADMIN_SELECT + " where x.id in :ids")
+    List<AdminLocationRow> adminByIds(Collection<UUID> ids);
 
     @Query(ADMIN_SELECT + " where x.id = :id")
     AdminLocationRow adminById(UUID id);
@@ -41,6 +46,9 @@ public interface CityRepository extends Repository<City, UUID> {
     interface CityRow extends LocalizedRow {
         UUID getRegionId();
     }
+
+    @Query(SELECT_LOCALIZED + " and x.id in :ids")
+    List<CityRow> activeByIds(Collection<UUID> ids, String locale);
 
     @Query(SELECT_LOCALIZED + " and x.id = :id")
     Optional<CityRow> findActive(UUID id, String locale);

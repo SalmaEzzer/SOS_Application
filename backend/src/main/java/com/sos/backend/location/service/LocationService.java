@@ -8,7 +8,11 @@ import com.sos.backend.location.dto.RegionView;
 import com.sos.backend.location.repository.CityRepository;
 import com.sos.backend.location.repository.LocalizedRow;
 import com.sos.backend.location.repository.RegionRepository;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.springframework.data.domain.PageRequest;
@@ -29,6 +33,18 @@ public class LocationService {
     }
 
     public record Localized<T>(T body, String language) {}
+
+    public Map<UUID, CityView> findPublicCitiesByIds(Collection<UUID> cityIds, String locale) {
+        if (cityIds.isEmpty()) return Map.of();
+        var rows = cities.activeByIds(Set.copyOf(cityIds), locale);
+        if (rows.isEmpty()) return Map.of();
+        var parents = rows.stream().map(CityRepository.CityRow::getRegionId).collect(Collectors.toSet());
+        var byId = regions.activeByIds(parents, locale).stream()
+                .collect(Collectors.toMap(LocalizedRow::getId, row -> row));
+        return rows.stream().filter(row -> byId.containsKey(row.getRegionId()))
+                .collect(Collectors.toUnmodifiableMap(CityRepository.CityRow::getId,
+                        row -> cityView(row, byId.get(row.getRegionId()))));
+    }
 
     public Localized<List<RegionView>> regions(String locale) {
         var rows = regions.listActive(locale);
