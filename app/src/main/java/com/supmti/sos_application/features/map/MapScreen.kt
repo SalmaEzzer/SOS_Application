@@ -36,29 +36,49 @@ import com.supmti.sos_application.core.ui.theme.SOSSpacing
 import com.supmti.sos_application.features.emergency.EmergencyApi
 
 @Composable
-fun MapScreen(modifier: Modifier = Modifier) {
+fun MapScreen(modifier: Modifier = Modifier, openDetail: (String) -> Unit = {}) {
     // LocalizedContent supplies a configuration context, which need not wrap the Activity.
     val host = LocalActivity.current as? ComponentActivity
         ?: generateSequence(LocalView.current.context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<ComponentActivity>().firstOrNull()
     if (host == null) {
-        MapContent(modifier, null)
+        MapContent(modifier, null, openDetail)
     } else {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides host) {
-            MapContent(modifier, host)
+            MapContent(modifier, host, openDetail)
         }
     }
 }
 
 @Composable
-private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
+private fun MapContent(modifier: Modifier, activity: ComponentActivity?, openDetail: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as SOSApplication
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val locale = if (arabic) "ar-MA" else "fr-MA"
     val api = remember(app) { app.apiClient.createService(EmergencyApi::class.java) }
     val model = viewModel<MapViewModel>(key = "map-" + locale) {
-        MapViewModel(AndroidPositionSource(app), api, locale)
+        val resources = app.apiClient.createService(com.supmti.sos_application.features.resources.ResourceApi::class.java)
+        MapViewModel(AndroidPositionSource(app), api, locale, loadMarkers = { point, lang ->
+            val markers = mutableListOf<MapMarker>()
+            var pageIndex = 0
+            while (true) {
+                val page = resources.searchResources(locale = lang, page = pageIndex)
+                for (item in page.content) {
+                    val coords = item.coordinates ?: continue
+                    val meters = FloatArray(1)
+                    android.location.Location.distanceBetween(point.latitude, point.longitude,
+                        coords.latitude, coords.longitude, meters)
+                    val km = meters[0].toDouble() / 1000
+                    if (km <= 25) MapMarker.fromNullable(java.util.UUID.fromString(item.id),
+                        coords.latitude, coords.longitude, item.name,
+                        item.categories.map { java.util.UUID.fromString(it.id) }.toSet(), km)?.let { markers.add(it) }
+                }
+                if (!page.page.hasNext || page.content.isEmpty()) break
+                pageIndex++
+            }
+            markers.sortedBy { it.distanceKm }.take(50)
+        })
     }
     val state by model.state.collectAsState()
     val permissions = remember(app) { app.declaredLocationPermissions() }
@@ -87,6 +107,7 @@ private fun MapContent(modifier: Modifier, activity: ComponentActivity?) {
     ) {
         SOSTopBar(stringResource(R.string.sos_map_title))
         LibertyMap(model, state)
+        state.overlay.selected?.let { marker -> SOSSecondaryButton(marker.title, { openDetail(marker.resourceId.toString()) }) }
         when (state.nearby) {
             NearbyStatus.LOADING -> SOSLoadingState(stringResource(R.string.sos_nearby_loading))
             NearbyStatus.ERROR -> SOSErrorState(stringResource(R.string.sos_nearby_error), model::refreshMarkers)

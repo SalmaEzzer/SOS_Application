@@ -87,6 +87,7 @@ import com.supmti.sos_application.features.resources.ResourceViewModel
 import com.supmti.sos_application.features.search.SearchScreen
 import com.supmti.sos_application.features.settings.ChangePasswordScreen
 import com.supmti.sos_application.features.settings.DeleteAccountScreen
+import com.supmti.sos_application.features.settings.Operation
 import com.supmti.sos_application.features.settings.LanguageViewModel
 import com.supmti.sos_application.features.settings.SecurityViewModel
 import com.supmti.sos_application.features.settings.SettingsScreen
@@ -158,33 +159,44 @@ fun SOSNavigation() {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = LanguageViewModel(application.languages, client) as T
     })
-    var generation = remember { mutableLongStateOf(0L) }
+    val generation by client.sessionManager.generations.collectAsState()
 
     val resourceApi = remember { client.createService(ResourceApi::class.java) }
     val categoryApi = remember { client.createService(CategoryApi::class.java) }
     val resourceRepository = remember { ResourceRepository(resourceApi, categoryApi) }
     val resourceViewModel = remember { ResourceViewModel(resourceRepository) }
 
-    fun openAccount(target: String) {
-        if (session.canOpenPrivateArea()) {
-            navController.navigate(target) { launchSingleTop = true }
-        } else {
-            navController.navigate(target)
+    val securityState by security.state.collectAsState()
+    fun openAccount(route: String) {
+        navController.navigate(route) {
+            popUpTo(SOSRoutes.Home)
+            launchSingleTop = true
         }
     }
-
-    val sessionNoticeMessage = when (result) {
-        LogoutState.Confirmed -> stringResource(R.string.profile_saved)
-        LogoutState.LocalOnly -> stringResource(R.string.profile_local_logout)
-        LogoutState.Failed -> stringResource(R.string.profile_logout_failed)
-        else -> null
+    LaunchedEffect(securityState.completed) {
+        val completed = securityState.completed ?: return@LaunchedEffect
+        if (client.sessionManager.state.value == SessionState.Guest) {
+            if (currentRoute != SOSRoutes.Emergency) {
+                if (completed == Operation.Password) openAccount(SOSRoutes.Profile)
+                else navController.popBackStack(SOSRoutes.Home, false)
+            }
+            notices.showSnackbar(context.getString(if (completed == Operation.Password)
+                R.string.password_done else R.string.delete_done))
+        }
+        security.reset()
     }
-
     LaunchedEffect(result) {
-        sessionNoticeMessage?.let {
-            notices.showSnackbar(it)
-            logout.consume()
+        if (result == LogoutState.Idle || result == LogoutState.Pending) return@LaunchedEffect
+        if (result != LogoutState.Failed && currentRoute in listOf(SOSRoutes.Profile, SOSRoutes.Settings)) {
+            navController.popBackStack(SOSRoutes.Home, false)
         }
+        val message = when (result) {
+            LogoutState.LocalOnly -> R.string.profile_local_logout
+            LogoutState.Failed -> R.string.profile_logout_failed
+            else -> null
+        }
+        if (message != null) notices.showSnackbar(context.getString(message))
+        logout.consume()
     }
 
     Scaffold(
@@ -240,7 +252,7 @@ fun SOSNavigation() {
                 )
             }
             composable(SOSRoutes.Emergency) { EmergencyScreen() }
-            composable(SOSRoutes.Map) { MapScreen() }
+            composable(SOSRoutes.Map) { MapScreen { id -> navController.navigate("${SOSRoutes.ResourceDetail}/$id") } }
             composable(SOSRoutes.Favorites) {
                 PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) {
                     FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) })
@@ -317,10 +329,10 @@ fun SOSNavigation() {
                         LaunchedEffect(Unit) {
                             if (navController.currentDestination?.route == route) navController.popBackStack()
                         }
-                    } else key(generation.longValue) {
+                    } else key(generation) {
                         val back: () -> Unit = { navController.popBackStack() }
-                        if (route == SOSRoutes.Password) ChangePasswordScreen(security, generation.longValue, back)
-                        else DeleteAccountScreen(security, generation.longValue, back)
+                        if (route == SOSRoutes.Password) ChangePasswordScreen(security, generation, back)
+                        else DeleteAccountScreen(security, generation, back)
                     }
                 }
             }
