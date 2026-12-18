@@ -152,6 +152,8 @@ private fun AccountField(
     val help = error ?: hint
     OutlinedTextField(
         value = value, onValueChange = onChange, enabled = !state.loading,
+        textStyle = LocalTextStyle.current.copy(textDirection = if (field == Field.Name)
+            androidx.compose.ui.text.style.TextDirection.Content else androidx.compose.ui.text.style.TextDirection.Ltr),
         modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(stringResource(label)) },
         shape = RoundedCornerShape(SOSDimensions.ButtonRadius),

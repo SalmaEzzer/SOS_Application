@@ -1,5 +1,7 @@
 package com.supmti.sos_application.features.emergency
 
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,20 +34,20 @@ fun EmergencyScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = SOSSpacing.ScreenHorizontal, vertical = SOSSpacing.Small),
         verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default),
     ) {
-        SOSTopBar("Informations d’urgence")
+        SOSTopBar(stringResource(R.string.emergency_title))
         Surface(color = SOSColors.LightYellow, shape = androidx.compose.material3.MaterialTheme.shapes.large) {
             Text(
-                "En cas de danger immédiat, contactez directement les services officiels de votre région. SOS ne fournit pas encore de numéro vérifié.",
+                stringResource(R.string.emergency_notice),
                 modifier = Modifier.padding(SOSSpacing.Default),
                 color = SOSColors.TextPrimary,
             )
         }
-        Text("Aucun appel n’est possible tant qu’un numéro officiel n’a pas été vérifié.", color = SOSColors.TextSecondary)
-        SOSEmergencyCard("Police secours", Icons.Outlined.LocalPolice, modifier = Modifier.fillMaxWidth())
-        SOSEmergencyCard("Ambulance / SAMU", Icons.Outlined.MedicalServices, modifier = Modifier.fillMaxWidth())
-        SOSEmergencyCard("Pompiers", Icons.Outlined.FireTruck, modifier = Modifier.fillMaxWidth())
-        SOSEmergencyCard("Gendarmerie", Icons.Outlined.Shield, modifier = Modifier.fillMaxWidth())
-        SOSEmergencyCard("Protection civile", Icons.Outlined.SupportAgent, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.emergency_no_call), color = SOSColors.TextSecondary)
+        SOSEmergencyCard(stringResource(R.string.police), Icons.Outlined.LocalPolice, modifier = Modifier.fillMaxWidth())
+        SOSEmergencyCard(stringResource(R.string.ambulance), Icons.Outlined.MedicalServices, modifier = Modifier.fillMaxWidth())
+        SOSEmergencyCard(stringResource(R.string.fire), Icons.Outlined.FireTruck, modifier = Modifier.fillMaxWidth())
+        SOSEmergencyCard(stringResource(R.string.gendarmerie), Icons.Outlined.Shield, modifier = Modifier.fillMaxWidth())
+        SOSEmergencyCard(stringResource(R.string.civil), Icons.Outlined.SupportAgent, modifier = Modifier.fillMaxWidth())
     }
 }
 
