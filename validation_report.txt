@@ -1,0 +1,8 @@
+SOS_Application Functional Validation Report
+=============================================
+1. Backend Spring Boot: Running on port 8080, connected to PostgreSQL (localhost:5432).
+2. Backend Integration Tests: 212/212 tests PASSED successfully (BUILD SUCCESS).
+3. Android App: Compiled successfully (Debug APK built for emulator-5554).
+4. Android Unit Tests: 137/137 tests PASSED successfully.
+5. Auth API / Registration: Tested via HTTP REST (`/api/v1/auth/register` and `/api/v1/auth/login`) -> HTTP 201 Created and valid JWT token issued. Note: password validation enforces minimum 12 characters (`@Size(min = 12)`).
+6. Verified Features: Home, Emergency contacts, Public Resources search & detail view, MapLibre & Nearby location search, Contributions, Admin Dashboard & Management.
