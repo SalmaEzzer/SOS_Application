@@ -43,6 +43,24 @@ import kotlin.coroutines.suspendCoroutine
 
 class ContributionSessionGuardTest {
     @Test
+    fun staleFormCannotWriteWithNewAccountAfterSessionSwitch() {
+        val sessions = authenticatedSession()
+        val api = FakeContributionsApi()
+        var calls = 0
+        api.createProposal = { calls++; proposalResponse() }
+        api.createReport = { calls++; reportReceipt() }
+        api.withdrawProposal = { _, _ -> calls++; Response.success(Unit) }
+        val proposals = ProposalViewModel(ProposalRepository(api), sessions, Dispatchers.Unconfined)
+        val reports = ReportViewModel(ReportRepository(api), sessions, Dispatchers.Unconfined)
+
+        sessions.update(nextTokens())
+        proposals.createProposal(proposalRequest())
+        proposals.withdrawProposal("proposal-id")
+        reports.createReport(reportRequest())
+        assertEquals(0, calls)
+    }
+
+    @Test
     fun proposalCreateResponseFromOldSessionCannotUpdateStateOrEmitSubmission() {
         val sessions = authenticatedSession()
         val api = FakeContributionsApi()

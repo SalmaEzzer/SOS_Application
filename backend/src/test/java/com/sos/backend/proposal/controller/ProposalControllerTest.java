@@ -100,13 +100,24 @@ class ProposalControllerTest {
     }
 
     @Test
+    void rejectsInvalidSortAndPaginationForBothQueues() throws Exception {
+        for (String route : new String[]{"/api/v1/proposals", "/api/v1/admin/proposals"}) {
+            var actor = route.contains("/admin/") ? asAdmin() : asUser();
+            mvc.perform(get(route).with(actor).param("sort", "id,asc")).andExpect(status().isBadRequest());
+            mvc.perform(get(route).with(actor).param("sort", "updatedAt,wrong")).andExpect(status().isBadRequest());
+            mvc.perform(get(route).with(actor).param("size", "51")).andExpect(status().isBadRequest());
+            mvc.perform(get(route).with(actor).param("page", "-1")).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void userListBindsFilterAndPaginationParameters() throws Exception {
         when(proposals.getMyProposals(any(), eq(ProposalStatus.IN_REVIEW), any(Pageable.class)))
                 .thenReturn(emptyPage());
 
         mvc.perform(get("/api/v1/proposals")
                         .with(asUser()).param("status", "IN_REVIEW")
-                        .param("page", "2").param("size", "100").param("sort", "id,asc"))
+                        .param("page", "2").param("size", "50").param("sort", "updatedAt,asc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.page.page").value(0));
@@ -115,8 +126,8 @@ class ProposalControllerTest {
         verify(proposals).getMyProposals(eq(principal(USER_ID, "USER")), eq(ProposalStatus.IN_REVIEW),
                 page.capture());
         assertEquals(2, page.getValue().getPageNumber());
-        assertEquals(100, page.getValue().getPageSize()); // ProposalService applies its 50 item cap.
-        assertEquals("id", page.getValue().getSort().getOrderFor("id").getProperty());
+        assertEquals(50, page.getValue().getPageSize());
+        assertEquals("updatedAt", page.getValue().getSort().getOrderFor("updatedAt").getProperty());
     }
 
     @Test

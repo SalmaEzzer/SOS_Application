@@ -102,6 +102,17 @@ class ReportControllerTest {
     }
 
     @Test
+    void rejectsInvalidSortAndPaginationForBothQueues() throws Exception {
+        for (String route : new String[]{"/api/v1/reports", "/api/v1/admin/reports"}) {
+            var actor = route.contains("/admin/") ? asAdmin() : asUser();
+            mvc.perform(get(route).with(actor).param("sort", "id,asc")).andExpect(status().isBadRequest());
+            mvc.perform(get(route).with(actor).param("sort", "updatedAt,wrong")).andExpect(status().isBadRequest());
+            mvc.perform(get(route).with(actor).param("size", "51")).andExpect(status().isBadRequest());
+            mvc.perform(get(route).with(actor).param("page", "-1")).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void userListBindsStatusAndPagination() throws Exception {
         when(reports.getMyReports(any(), eq(ReportStatus.IN_REVIEW), any(Pageable.class)))
                 .thenReturn(emptyPage());

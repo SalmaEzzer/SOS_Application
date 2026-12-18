@@ -1,5 +1,6 @@
 package com.sos.backend.report.controller;
 
+import com.sos.backend.common.ContributionPage;
 import com.sos.backend.common.PageResponse;
 import com.sos.backend.report.dto.ReportReviewRequest;
 import com.sos.backend.report.dto.ReportView;
@@ -10,9 +11,6 @@ import com.sos.backend.security.AuthPrincipal;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.util.UUID;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,8 +33,10 @@ public class AdminReportController {
             @AuthenticationPrincipal AuthPrincipal principal,
             @RequestParam(required = false) ReportStatus status,
             @RequestParam(required = false) ReportType reportType,
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
-                    Pageable pageable) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sort) {
+        var pageable = ContributionPage.parse(page, size, sort, "createdAt");
         return reports.getAdminReports(principal, status, reportType, pageable);
     }
 

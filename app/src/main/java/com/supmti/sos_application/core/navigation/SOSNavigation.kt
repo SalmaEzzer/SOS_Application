@@ -1,5 +1,6 @@
 package com.supmti.sos_application.core.navigation
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,8 @@ import com.supmti.sos_application.core.network.ApiClient
 import com.supmti.sos_application.features.profile.LogoutState
 import com.supmti.sos_application.features.profile.LogoutViewModel
 import com.supmti.sos_application.features.profile.ProfileScreen
+import com.supmti.sos_application.features.settings.*
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import com.supmti.sos_application.SOSApplication
@@ -54,7 +57,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import com.supmti.sos_application.features.contributions.ContributionsViewModelFactory
+import com.supmti.sos_application.features.contributions.ProposalViewModel
+import com.supmti.sos_application.features.contributions.ReportViewModel
+import com.supmti.sos_application.features.contributions.ui.ProposalFormScreen
+import com.supmti.sos_application.features.contributions.ui.ProposalListScreen
+import com.supmti.sos_application.features.contributions.ui.ReportFormScreen
+import com.supmti.sos_application.features.contributions.ui.ReportListScreen
+import java.util.UUID
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -70,6 +82,24 @@ import com.supmti.sos_application.features.map.MapScreen
 import com.supmti.sos_application.features.resources.ComponentGalleryScreen
 import com.supmti.sos_application.features.search.SearchScreen
 
+internal object ContributionRoutes {
+    const val Proposals = "contributions/proposals"
+    const val NewProposal = "contributions/proposals/new"
+    const val Reports = "contributions/reports"
+    const val NewReport = "contributions/reports/new"
+}
+
+// Callbacks for public screens, including future resource details.
+internal class ContributionActions(private val nav: NavHostController) {
+    fun propose() = nav.navigate(ContributionRoutes.NewProposal) { launchSingleTop = true }
+
+    fun report(resourceId: UUID? = null) {
+        if (nav.currentDestination?.route == ContributionRoutes.NewReport) return
+        nav.navigate(ContributionRoutes.NewReport)
+        nav.currentBackStackEntry?.savedStateHandle?.set("resourceId", resourceId?.toString())
+    }
+}
+
 private object SOSRoutes {
     const val Home = "home"
     const val Search = "search"
@@ -77,6 +107,9 @@ private object SOSRoutes {
     const val Map = "map"
     const val Favorites = "favorites"
     const val Profile = "profile"
+    const val Settings = "settings"
+    const val Password = "password"
+    const val Delete = "delete"
     const val ComponentGallery = "component-gallery"
     const val NetworkDebug = "network-debug"
 }
@@ -90,15 +123,41 @@ private data class BottomDestination(
 @Composable
 fun SOSNavigation() {
     val navController = rememberNavController()
+    val contributions = remember(navController) { ContributionActions(navController) }
     val navEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navEntry?.destination?.route ?: SOSRoutes.Home
     val context = LocalContext.current
+    val application = context.applicationContext as SOSApplication
+    val client = application.apiClient
+    val session by client.sessionManager.state.collectAsState()
+    val generation by client.sessionManager.generations.collectAsState()
+    val languages = viewModel { LanguageViewModel(application.languages, client) }
+    val security = viewModel { SecurityViewModel(client) }
+    val securityState by security.state.collectAsState()
     val logout = viewModel { LogoutViewModel() }
     val result by logout.state.collectAsState()
     val notices = remember { SnackbarHostState() }
+    fun openAccount(route: String) {
+        navController.navigate(route) {
+            popUpTo(SOSRoutes.Home)
+            launchSingleTop = true
+        }
+    }
+    LaunchedEffect(securityState.completed) {
+        val completed = securityState.completed ?: return@LaunchedEffect
+        if (client.sessionManager.state.value == SessionState.Guest) {
+            if (currentRoute != SOSRoutes.Emergency) {
+                if (completed == Operation.Password) openAccount(SOSRoutes.Profile)
+                else navController.popBackStack(SOSRoutes.Home, false)
+            }
+            notices.showSnackbar(context.getString(if (completed == Operation.Password)
+                R.string.password_done else R.string.delete_done))
+        }
+        security.reset()
+    }
     LaunchedEffect(result) {
         if (result == LogoutState.Idle || result == LogoutState.Pending) return@LaunchedEffect
-        if (result != LogoutState.Failed && currentRoute == SOSRoutes.Profile) {
+        if (result != LogoutState.Failed && currentRoute in listOf(SOSRoutes.Profile, SOSRoutes.Settings)) {
             navController.popBackStack(SOSRoutes.Home, false)
         }
         val message = when (result) {
@@ -119,7 +178,7 @@ fun SOSNavigation() {
                 onNavigate = { destination ->
                     navController.navigate(destination) {
                         popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = currentRoute != SOSRoutes.Profile
+                            saveState = currentRoute in listOf(SOSRoutes.Search, SOSRoutes.Map, SOSRoutes.Favorites)
                         }
                         launchSingleTop = true
                         restoreState = true
@@ -135,6 +194,8 @@ fun SOSNavigation() {
         ) {
             composable(SOSRoutes.Home) {
                 HomeScreen(
+                    onPropose = contributions::propose,
+                    onSettings = { openAccount(SOSRoutes.Settings) },
                     onOpenProfile = { navController.navigate(SOSRoutes.Profile) { launchSingleTop = true } },
                     onSearch = { navController.navigate(SOSRoutes.Search) },
                     onEmergency = { navController.navigate(SOSRoutes.Emergency) },
@@ -163,7 +224,76 @@ fun SOSNavigation() {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
                     PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) { client ->
-                        ProfileScreen(client, onBack = { navController.popBackStack() }, onLogout = { logout.logout(client) })
+                        ProfileScreen(client, onBack = { navController.popBackStack() }, onLogout = { logout.logout(client) },
+                            onSettings = { openAccount(SOSRoutes.Settings) },
+                            onProposals = { navController.navigate(ContributionRoutes.Proposals) { launchSingleTop = true } },
+                            onReports = { navController.navigate(ContributionRoutes.Reports) { launchSingleTop = true } })
+                    }
+                }
+            }
+            listOf(
+                ContributionRoutes.Proposals, ContributionRoutes.NewProposal,
+                ContributionRoutes.Reports, ContributionRoutes.NewReport,
+            ).forEach { route ->
+                composable(route) { entry ->
+                    PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) { api ->
+                        if (generation != api.sessionManager.generation()) return@PrivateDestination
+                        key(generation) {
+                            val factory = remember(api) { ContributionsViewModelFactory(api) }
+                            val back: () -> Unit = {
+                                if (navController.currentBackStackEntry == entry) navController.popBackStack()
+                            }
+                            fun submitted(list: String) {
+                                if (api.sessionManager.generation() != generation ||
+                                    navController.currentBackStackEntry != entry) return
+                                navController.navigate(list) {
+                                    popUpTo(route) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                            when (route) {
+                                ContributionRoutes.Proposals, ContributionRoutes.NewProposal -> {
+                                    val model = viewModel<ProposalViewModel>(key = "proposals-$generation", factory = factory)
+                                    if (route == ContributionRoutes.Proposals) {
+                                        ProposalListScreen(model, onBack = back, onCreateProposal = contributions::propose)
+                                    } else {
+                                        ProposalFormScreen(model, onBack = back,
+                                            onSubmitted = { submitted(ContributionRoutes.Proposals) })
+                                    }
+                                }
+                                else -> {
+                                    val model = viewModel<ReportViewModel>(key = "reports-$generation", factory = factory)
+                                    if (route == ContributionRoutes.Reports) {
+                                        ReportListScreen(model, onBack = back, onCreateReport = { contributions.report() })
+                                    } else {
+                                        ReportFormScreen(model, onBack = back,
+                                            initialResourceId = entry.savedStateHandle.get<String>("resourceId"),
+                                            onSubmitted = { submitted(ContributionRoutes.Reports) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composable(SOSRoutes.Settings) {
+                if (result == LogoutState.Pending) CircularProgressIndicator()
+                else SettingsScreen(languages, session.canOpenPrivateArea(), { navController.popBackStack() },
+                    { openAccount(SOSRoutes.Profile) },
+                    { security.reset(); navController.navigate(SOSRoutes.Password) },
+                    { security.reset(); navController.navigate(SOSRoutes.Delete) },
+                    { logout.logout(client) })
+            }
+            listOf(SOSRoutes.Password, SOSRoutes.Delete).forEach { route ->
+                composable(route) {
+                    if (!session.canOpenPrivateArea()) {
+                        LaunchedEffect(Unit) {
+                            if (navController.currentDestination?.route == route) navController.popBackStack()
+                        }
+                    } else key(generation) {
+                        val back: () -> Unit = { navController.popBackStack() }
+                        if (route == SOSRoutes.Password) ChangePasswordScreen(security, generation, back)
+                        else DeleteAccountScreen(security, generation, back)
                     }
                 }
             }
@@ -192,10 +322,10 @@ fun SOSBottomNavigation(
     modifier: Modifier = Modifier,
 ) {
     val destinations = listOf(
-        BottomDestination(SOSRoutes.Home, "Accueil", Icons.Outlined.Home),
-        BottomDestination(SOSRoutes.Search, "Recherche", Icons.Outlined.Search),
-        BottomDestination(SOSRoutes.Map, "Carte", Icons.Outlined.Map),
-        BottomDestination(SOSRoutes.Favorites, "Favoris", Icons.Outlined.FavoriteBorder),
+        BottomDestination(SOSRoutes.Home, stringResource(R.string.nav_home), Icons.Outlined.Home),
+        BottomDestination(SOSRoutes.Search, stringResource(R.string.nav_search), Icons.Outlined.Search),
+        BottomDestination(SOSRoutes.Map, stringResource(R.string.nav_map), Icons.Outlined.Map),
+        BottomDestination(SOSRoutes.Favorites, stringResource(R.string.nav_favorites), Icons.Outlined.FavoriteBorder),
     )
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding(),
@@ -257,10 +387,10 @@ fun SOSBottomNavigation(
                         containerColor = SOSColors.Emergency,
                         contentColor = Color.White,
                     ) {
-                        Icon(Icons.Outlined.PhoneInTalk, contentDescription = "SOS, contacts d’urgence", modifier = Modifier.size(28.dp))
+                        Icon(Icons.Outlined.PhoneInTalk, contentDescription = stringResource(R.string.sos_label), modifier = Modifier.size(28.dp))
                     }
                 }
-                Text("SOS", color = SOSColors.Emergency, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.auth_brand), color = SOSColors.Emergency, style = MaterialTheme.typography.labelMedium)
             }
         }
     }

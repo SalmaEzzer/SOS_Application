@@ -11,6 +11,8 @@ class SessionAuthenticator(
 ) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
         val request = response.request
+        // These endpoints also return 401 for a wrong current password. Never replay them here.
+        if (request.tag(SessionBinding::class.java)?.verifiesPassword == true) return null
         val generation = request.tag(SessionBinding::class.java)?.generation ?: sessions.generation()
         if (generation != sessions.generation()) return null
         if (request.url.encodedPath.contains("/auth/") || request.header("Authorization").isNullOrBlank()) {

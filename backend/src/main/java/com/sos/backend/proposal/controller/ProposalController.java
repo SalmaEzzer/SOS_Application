@@ -1,5 +1,6 @@
 package com.sos.backend.proposal.controller;
 
+import com.sos.backend.common.ContributionPage;
 import com.sos.backend.common.PageResponse;
 import com.sos.backend.proposal.dto.ProposalCreateRequest;
 import com.sos.backend.proposal.dto.ProposalResponse;
@@ -9,9 +10,6 @@ import com.sos.backend.security.AuthPrincipal;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -44,8 +42,10 @@ public class ProposalController {
     public PageResponse<ProposalResponse> listMine(
             @AuthenticationPrincipal AuthPrincipal principal,
             @RequestParam(required = false) ProposalStatus status,
-            @PageableDefault(size = 20, sort = "submittedAt", direction = Sort.Direction.DESC)
-                    Pageable pageable) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sort) {
+        var pageable = ContributionPage.parse(page, size, sort, "submittedAt");
         return proposals.getMyProposals(principal, status, pageable);
     }
 

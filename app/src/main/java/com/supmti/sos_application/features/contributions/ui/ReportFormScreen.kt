@@ -43,9 +43,10 @@ internal fun ReportFormScreen(
     modifier: Modifier = Modifier,
     onSubmitted: (ReportReceiptDto) -> Unit = {},
     onBack: (() -> Unit)? = null,
+    initialResourceId: String? = null,
 ) {
     var targetType by remember { mutableStateOf(ReportTargetTypeDto.RESOURCE) }
-    var targetId by remember { mutableStateOf("") }
+    var targetId by remember(initialResourceId) { mutableStateOf(initialResourceId.orEmpty()) }
     var reportType by remember { mutableStateOf(ReportTypeDto.OTHER) }
     var description by remember { mutableStateOf("") }
     var validationMessage by remember { mutableStateOf<String?>(null) }

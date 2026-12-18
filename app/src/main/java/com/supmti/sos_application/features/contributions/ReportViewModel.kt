@@ -59,8 +59,10 @@ internal class ReportViewModel(
     /** A successful submission is delivered to one collector and is not replayed on recomposition. */
     val submissionEvents = mutableSubmissionEvents.receiveAsFlow()
 
+    // The navigation entry owns one session. A stale click must not write as the next account.
+    private val ownerGeneration = sessions.generation()
     @Volatile
-    private var observedGeneration = sessions.generation()
+    private var observedGeneration = ownerGeneration
 
     private var createJob: Job? = null
     private var reportsJob: Job? = null
@@ -79,8 +81,9 @@ internal class ReportViewModel(
         generation == sessions.generation() && generation == observedGeneration
 
     fun createReport(request: ReportCreateRequestDto) {
+        if (sessions.generation() != ownerGeneration) return
         if (createJob?.isActive == true || mutableCreateState.value is UiState.Success) return
-        val generation = currentGeneration()
+        val generation = ownerGeneration
         mutableCreateState.value = UiState.Loading
         createJob = viewModelScope.launch(dispatcher) {
             if (!isCurrentSession(generation)) return@launch

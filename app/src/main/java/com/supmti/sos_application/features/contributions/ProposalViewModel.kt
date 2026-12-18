@@ -62,8 +62,10 @@ internal class ProposalViewModel(
     /** A successful submission is delivered to one collector and is not replayed on recomposition. */
     val submissionEvents = mutableSubmissionEvents.receiveAsFlow()
 
+    // The navigation entry owns one session. A stale click must not write as the next account.
+    private val ownerGeneration = sessions.generation()
     @Volatile
-    private var observedGeneration = sessions.generation()
+    private var observedGeneration = ownerGeneration
 
     private var createJob: Job? = null
     private var proposalsJob: Job? = null
@@ -83,8 +85,9 @@ internal class ProposalViewModel(
         generation == sessions.generation() && generation == observedGeneration
 
     fun createProposal(request: ProposalCreateRequestDto) {
+        if (sessions.generation() != ownerGeneration) return
         if (createJob?.isActive == true || mutableCreateState.value is UiState.Success) return
-        val generation = currentGeneration()
+        val generation = ownerGeneration
         mutableCreateState.value = UiState.Loading
         createJob = viewModelScope.launch(dispatcher) {
             if (!isCurrentSession(generation)) return@launch
@@ -207,8 +210,9 @@ internal class ProposalViewModel(
     }
 
     fun withdrawProposal(proposalId: String, reason: String? = null) {
+        if (sessions.generation() != ownerGeneration) return
         if (withdrawJob?.isActive == true) return
-        val generation = currentGeneration()
+        val generation = ownerGeneration
         mutableWithdrawState.value = UiState.Loading
         withdrawJob = viewModelScope.launch(dispatcher) {
             if (!isCurrentSession(generation)) return@launch

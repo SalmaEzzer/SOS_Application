@@ -1,6 +1,7 @@
 package com.supmti.sos_application.core.network
 
 import com.google.gson.GsonBuilder
+import com.supmti.sos_application.core.LanguageStore
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -12,17 +13,19 @@ class ApiClient private constructor(
     private val retrofit: Retrofit,
     val sessionManager: SessionManager,
     refresher: TokenRefresher,
+    languages: LanguageStore?,
 ) {
     val api: SosApi = createService(SosApi::class.java)
-    val authRepository = AuthRepository(api, sessionManager, refresher)
+    val authRepository = AuthRepository(api, sessionManager, refresher, languages)
 
     /** Services du backend SOS uniquement, avec la session de l'application. */
     fun <T : Any> createService(serviceClass: Class<T>): T = retrofit.create(serviceClass)
 
     companion object {
-        fun create(tokenStore: TokenStore): ApiClient = createWithBaseUrl(tokenStore, ApiEnvironment.baseUrl())
+        fun create(tokenStore: TokenStore, languages: LanguageStore? = null): ApiClient =
+            createWithBaseUrl(tokenStore, ApiEnvironment.baseUrl(), languages)
 
-        internal fun createWithBaseUrl(tokenStore: TokenStore, baseUrl: String): ApiClient {
+        internal fun createWithBaseUrl(tokenStore: TokenStore, baseUrl: String, languages: LanguageStore? = null): ApiClient {
             val gson = GsonBuilder().create()
             val converter = GsonConverterFactory.create(gson)
             val origin = baseUrl.toHttpUrl()
@@ -37,7 +40,8 @@ class ApiClient private constructor(
                     ) {
                         throw IOException("Requête hors de l'origine SOS interdite.")
                     }
-                    chain.proceed(request)
+                    val language = languages?.language?.value?.tag ?: "fr-MA"
+                    chain.proceed(request.newBuilder().header("Accept-Language", language).build())
                 }
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
@@ -62,7 +66,7 @@ class ApiClient private constructor(
                 .addConverterFactory(converter)
                 .build()
 
-            return ApiClient(retrofit, sessions, refresher)
+            return ApiClient(retrofit, sessions, refresher, languages)
         }
     }
 }
