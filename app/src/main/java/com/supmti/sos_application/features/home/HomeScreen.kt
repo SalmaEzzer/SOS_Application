@@ -122,7 +122,7 @@ fun HomeScreen(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = stringResource(R.string.home_search),
-                onFilterClick = onSearch,
+                onFilterClick = { viewModel.pendingQuery = query; onSearch() },
             )
 
             Surface(
@@ -164,7 +164,7 @@ fun HomeScreen(
                                             title = category.name,
                                             icon = Icons.Outlined.MedicalServices,
                                             onClick = {
-                                                viewModel.searchResources(categoryId = category.id)
+                                                viewModel.pendingCategory = category.id
                                                 onSearch()
                                             },
                                             modifier = Modifier.weight(1f),

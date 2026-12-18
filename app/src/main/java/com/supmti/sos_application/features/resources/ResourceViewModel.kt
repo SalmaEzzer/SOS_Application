@@ -22,6 +22,10 @@ class ResourceViewModel(
     private val _categoriesState = MutableStateFlow<UiState<List<CategoryViewDto>>>(UiState.Loading)
     val categoriesState: StateFlow<UiState<List<CategoryViewDto>>> = _categoriesState.asStateFlow()
 
+    var pendingCategory: String? = null
+    var pendingQuery = ""
+    private var searchVersion = 0L
+
     fun loadHomeData() {
         viewModelScope.launch {
             loadCategories()
@@ -49,9 +53,13 @@ class ResourceViewModel(
         cityId: String? = null,
         feeStatus: String? = null,
     ) {
+        val version = ++searchVersion
         viewModelScope.launch {
+            if (version != searchVersion) return@launch
             _resourcesState.value = UiState.Loading
-            when (val result = repository.searchResources(q = q, categoryId = categoryId, cityId = cityId, feeStatus = feeStatus)) {
+            val result = repository.searchResources(q = q?.trim()?.takeIf { it.isNotEmpty() }, categoryId = categoryId, cityId = cityId, feeStatus = feeStatus)
+            if (version != searchVersion) return@launch
+            when (result) {
                 is NetworkResult.Success -> {
                     _resourcesState.value = UiState.Success(result.value.content)
                 }

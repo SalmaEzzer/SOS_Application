@@ -49,13 +49,16 @@ fun SearchScreen(
     onResourceClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(viewModel.pendingQuery) }
     val resourcesState by viewModel.resourcesState.collectAsState()
     val categoriesState by viewModel.categoriesState.collectAsState()
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(viewModel.pendingCategory) }
 
     LaunchedEffect(Unit) {
-        viewModel.loadHomeData()
+        viewModel.pendingCategory = null
+        viewModel.pendingQuery = ""
+        viewModel.loadCategories()
+        viewModel.searchResources(q = query, categoryId = selectedCategory)
     }
 
     Column(
