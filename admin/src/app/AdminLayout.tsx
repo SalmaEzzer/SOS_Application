@@ -5,15 +5,17 @@ import { useLocale, type Locale } from "./LocaleProvider";
 import { Icon, type IconName } from "../components/Icon";
 import { Button } from "../components/ui";
 
-const navigation: Array<{ path: string; key: "dashboard" | "resources" | "categories" | "cities" | "users" | "proposals" | "reports" | "emergency" | "settings"; icon: IconName }> = [
+const navigation: Array<{ path: string; key: "dashboard" | "resources" | "categories" | "cities" | "regions" | "users" | "proposals" | "reports" | "officialSources" | "emergencyContactsNav" | "settings"; icon: IconName }> = [
   { path: "/dashboard", key: "dashboard", icon: "dashboard" },
   { path: "/resources", key: "resources", icon: "resources" },
   { path: "/categories", key: "categories", icon: "categories" },
   { path: "/cities", key: "cities", icon: "cities" },
+  { path: "/regions", key: "regions", icon: "cities" },
   { path: "/users", key: "users", icon: "users" },
   { path: "/proposals", key: "proposals", icon: "proposals" },
   { path: "/reports", key: "reports", icon: "reports" },
-  { path: "/emergency", key: "emergency", icon: "emergency" },
+  { path: "/emergency", key: "officialSources", icon: "emergency" },
+  { path: "/emergency/contacts", key: "emergencyContactsNav", icon: "emergency" },
   { path: "/settings", key: "settings", icon: "settings" },
 ];
 

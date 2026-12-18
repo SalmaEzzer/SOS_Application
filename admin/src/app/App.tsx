@@ -5,6 +5,11 @@ import { LocaleProvider, useLocale } from "./LocaleProvider";
 import { DashboardPage } from "../pages/DashboardPage";
 import { LoginPage } from "../pages/LoginPage";
 import { ModulePage, type AdminModule } from "../pages/ModulePage";
+import { UsersPage } from "../pages/UsersPage";
+import { RegionsPage } from "../pages/RegionsPage";
+import { CitiesPage } from "../pages/CitiesPage";
+import { EmergencySourcesPage } from "../pages/EmergencySourcesPage";
+import { EmergencyContactsPage } from "../pages/EmergencyContactsPage";
 
 function ProtectedRoutes() {
   const { status, identity } = useAuth();
@@ -34,11 +39,14 @@ function ApplicationRoutes() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/resources" element={<ModuleRoute module="resources" icon="resources" />} />
             <Route path="/categories" element={<ModuleRoute module="categories" icon="categories" />} />
-            <Route path="/cities" element={<ModuleRoute module="cities" icon="cities" />} />
-            <Route path="/users" element={<ModuleRoute module="users" icon="users" />} />
+            <Route path="/cities" element={<CitiesPage />} />
+            <Route path="/regions" element={<RegionsPage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/users/:userId" element={<UsersPage />} />
             <Route path="/proposals" element={<ModuleRoute module="proposals" icon="proposals" />} />
             <Route path="/reports" element={<ModuleRoute module="reports" icon="reports" />} />
-            <Route path="/emergency" element={<ModuleRoute module="emergency" icon="emergency" />} />
+            <Route path="/emergency" element={<EmergencySourcesPage />} />
+            <Route path="/emergency/contacts" element={<EmergencyContactsPage />} />
             <Route path="/settings" element={<ModuleRoute module="settings" icon="settings" />} />
           </Route>
         </Route>
