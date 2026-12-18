@@ -4,6 +4,7 @@ import com.sos.backend.common.PageMetadata;
 import com.sos.backend.common.PageResponse;
 import com.sos.backend.common.SupportedLocale;
 import com.sos.backend.location.dto.CityView;
+import com.sos.backend.location.entity.City;
 import com.sos.backend.location.service.LocationService;
 import com.sos.backend.resource.dto.ResourceDetail;
 import com.sos.backend.resource.dto.ResourceSearchQuery;
@@ -47,6 +48,24 @@ public class PublicResourceService {
         this.resourceRepository = resourceRepository;
         this.locationService = locationService;
         this.resourceMapper = resourceMapper;
+    }
+
+    /**
+     * Reusable public visibility and geographic active state specification for JPA queries.
+     * Can be combined by Nearby module (Member 3 - Soufiane) using Specification.where(...).and(...)
+     */
+    public static Specification<Resource> publicVisibilitySpec() {
+        return (root, criteriaQuery, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("publicationStatus"), PublicationStatus.PUBLISHED));
+            predicates.add(cb.equal(root.get("moderationStatus"), ModerationStatus.APPROVED));
+            predicates.add(cb.isNull(root.get("archivedAt")));
+
+            Join<Resource, City> cityJoin = root.join("city", JoinType.INNER);
+            predicates.add(cb.equal(cityJoin.get("active"), true));
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
     }
 
     public Optional<ResourceDetail> findPublicResourceById(UUID id, SupportedLocale locale) {
@@ -108,18 +127,12 @@ public class PublicResourceService {
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
 
         Set<UUID> cityIds = resources.stream()
-                .filter(r -> r.getPublicationStatus() == PublicationStatus.PUBLISHED
-                        && r.getModerationStatus() == ModerationStatus.APPROVED
-                        && r.getArchivedAt() == null)
                 .map(r -> r.getCity() != null ? r.getCity().getId() : null)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(cityIds, langTag);
 
         return resources.stream()
-                .filter(r -> r.getPublicationStatus() == PublicationStatus.PUBLISHED
-                        && r.getModerationStatus() == ModerationStatus.APPROVED
-                        && r.getArchivedAt() == null)
                 .map(r -> {
                     Double dist = distances != null ? distances.get(r.getId()) : null;
                     return resourceMapper.toSummary(r, dist, locale, cityMap);
@@ -127,45 +140,56 @@ public class PublicResourceService {
                 .toList();
     }
 
-    private Specification<Resource> createPublicResourceSpecification(ResourceSearchQuery query, SupportedLocale locale) {
+    private Specification<Resource> createPublicResourceSpecification(ResourceSearchQuery searchQuery, SupportedLocale locale) {
         return (root, criteriaQuery, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
+            // 1. Mandatory Public Visibility Rules
             predicates.add(cb.equal(root.get("publicationStatus"), PublicationStatus.PUBLISHED));
             predicates.add(cb.equal(root.get("moderationStatus"), ModerationStatus.APPROVED));
             predicates.add(cb.isNull(root.get("archivedAt")));
 
-            if (query == null) {
+            // 2. Geographic Active Check (City MUST be active)
+            Join<Resource, City> cityJoin = root.join("city", JoinType.INNER);
+            predicates.add(cb.equal(cityJoin.get("active"), true));
+
+            if (searchQuery == null) {
                 return cb.and(predicates.toArray(new Predicate[0]));
             }
 
-            if (query.feeStatus() != null) {
-                predicates.add(cb.equal(root.get("feeStatus"), query.feeStatus()));
+            // 3. FeeStatus Filter (Exact match)
+            if (searchQuery.feeStatus() != null) {
+                predicates.add(cb.equal(root.get("feeStatus"), searchQuery.feeStatus()));
             }
 
-            if (query.verified() != null) {
-                if (query.verified()) {
+            // 4. Verified Filter
+            if (searchQuery.verified() != null) {
+                if (searchQuery.verified()) {
                     predicates.add(cb.equal(root.get("verificationStatus"), com.sos.backend.resource.entity.VerificationStatus.VERIFIED));
                 } else {
                     predicates.add(cb.notEqual(root.get("verificationStatus"), com.sos.backend.resource.entity.VerificationStatus.VERIFIED));
                 }
             }
 
-            if (query.categoryId() != null) {
+            // 5. Category Filter
+            if (searchQuery.categoryId() != null) {
                 Join<Object, Object> categoriesJoin = root.join("categories", JoinType.INNER);
-                predicates.add(cb.equal(categoriesJoin.get("id"), query.categoryId()));
+                predicates.add(cb.equal(categoriesJoin.get("id"), searchQuery.categoryId()));
             }
 
-            if (query.cityId() != null) {
-                predicates.add(cb.equal(root.get("city").get("id"), query.cityId()));
+            // 6. City Filter
+            if (searchQuery.cityId() != null) {
+                predicates.add(cb.equal(cityJoin.get("id"), searchQuery.cityId()));
             }
 
-            if (query.regionId() != null) {
-                predicates.add(cb.equal(root.get("city").get("regionId"), query.regionId()));
+            // 7. Region Filter
+            if (searchQuery.regionId() != null) {
+                predicates.add(cb.equal(cityJoin.get("regionId"), searchQuery.regionId()));
             }
 
-            if (query.q() != null && !query.q().isBlank()) {
-                String searchPattern = "%" + query.q().trim().toLowerCase() + "%";
+            // 8. Text Search (q)
+            if (searchQuery.q() != null && !searchQuery.q().isBlank()) {
+                String searchPattern = "%" + searchQuery.q().trim().toLowerCase() + "%";
                 Join<Object, Object> translationsJoin = root.join("translations", JoinType.LEFT);
                 Predicate nameLike = cb.like(cb.lower(translationsJoin.get("name")), searchPattern);
                 Predicate descLike = cb.like(cb.lower(translationsJoin.get("description")), searchPattern);

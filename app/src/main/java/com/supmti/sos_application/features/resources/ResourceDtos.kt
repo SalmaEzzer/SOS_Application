@@ -34,7 +34,7 @@ data class CityViewDto(
     @SerializedName("id") val id: String,
     @SerializedName("code") val code: String,
     @SerializedName("name") val name: String,
-    @SerializedName("region") val region: RegionViewDto,
+    @SerializedName("region") val region: RegionViewDto?,
 )
 
 data class CoordinatesDto(
@@ -62,8 +62,8 @@ data class ResourceSummaryDto(
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String?,
     @SerializedName("categories") val categories: List<CategoryViewDto>,
-    @SerializedName("city") val city: CityViewDto,
-    @SerializedName("region") val region: RegionViewDto,
+    @SerializedName("city") val city: CityViewDto?,
+    @SerializedName("region") val region: RegionViewDto?,
     @SerializedName("coordinates") val coordinates: CoordinatesDto?,
     @SerializedName("distanceKm") val distanceKm: Double?,
     @SerializedName("publicationStatus") val publicationStatus: String,
@@ -94,8 +94,8 @@ data class ResourceDetailDto(
     @SerializedName("accessibilityNotes") val accessibilityNotes: String?,
     @SerializedName("timeZone") val timeZone: String,
     @SerializedName("categories") val categories: List<CategoryViewDto>,
-    @SerializedName("city") val city: CityViewDto,
-    @SerializedName("region") val region: RegionViewDto,
+    @SerializedName("city") val city: CityViewDto?,
+    @SerializedName("region") val region: RegionViewDto?,
     @SerializedName("coordinates") val coordinates: CoordinatesDto?,
     @SerializedName("distanceKm") val distanceKm: Double?,
     @SerializedName("publicationStatus") val publicationStatus: String,

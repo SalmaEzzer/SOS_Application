@@ -76,7 +76,7 @@ fun ResourceDetailScreen(
                         }
                         HorizontalDivider()
                         Text(stringResource(R.string.localization), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.city_label, detail.city.name, detail.region.name))
+                        Text(stringResource(R.string.city_label, detail.city?.name ?: "", detail.region?.name ?: ""))
                         if (!detail.addressText.isNullOrBlank()) {
                             Text(stringResource(R.string.address_label, detail.addressText))
                         }
