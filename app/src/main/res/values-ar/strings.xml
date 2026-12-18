@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">تطبيق SOS</string>
+    <string name="sos_title">إغاثة</string>
+    <string name="catalog_components">كتالوج المكونات</string>
+    <string name="test_backend">اختبار الخلفية (تصحيح الأخطاء)</string>
+    <string name="city_rabat">الرباط</string>
+    <string name="help_question">كيف يمكننا مساعدتك؟</string>
+    <string name="help_subtitle">اعثر على المعلومات المناسبة لحالتك.</string>
+    <string name="search_placeholder">ما هي المساعدة التي تحتاجها؟</string>
+    <string name="search_service_placeholder">البحث عن خدمة...</string>
+    <string name="urgent_help_title">هل تحتاج إلى مساعدة عاجلة؟</string>
+    <string name="urgent_help_subtitle">اطلع على المعلومات المتاحة.</string>
+    <string name="view_emergency_info">عرض معلومات الطوارئ</string>
+    <string name="explore_categories">استكشاف حسب الفئة</string>
+    <string name="help_near_you">مساعدة بالقرب منك</string>
+    <string name="loading_categories">جاري تحميل الفئات...</string>
+    <string name="loading_resources">جاري تحميل الموارد...</string>
+    <string name="loading_details">جاري تحميل التفاصيل...</string>
+    <string name="error_loading">خطأ في التحميل</string>
+    <string name="error_search">خطأ في البحث</string>
+    <string name="error_connection">خطأ في الاتصال</string>
+    <string name="no_categories">لا توجد فئات متاحة</string>
+    <string name="no_resources">لا توجد موارد عامة متاحة في الوقت الحالي.</string>
+    <string name="no_results_title">لم يتم العثور على نتائج</string>
+    <string name="no_results_message">لا توجد موارد تطابق معاييرك.</string>
+    <string name="resource_detail_title">تفاصيل المورد</string>
+    <string name="localization">الموقع</string>
+    <string name="city_label">المدينة: %1$s (%2$s)</string>
+    <string name="address_label">العنوان: %1$s</string>
+    <string name="contacts">جهات الاتصال</string>
+    <string name="no_contacts">لا توجد جهات اتصال عامة متاحة.</string>
+    <string name="opening_hours">ساعات العمل</string>
+    <string name="no_hours">ساعات العمل غير متوفرة.</string>
+    <string name="day_format">اليوم %1$d: من %2$s إلى %3$s</string>
+    <string name="all_filter">الكل</string>
+</resources>
