@@ -6,9 +6,9 @@ Socle technique d’une application mobile d’assistance permettant de recherch
 
 | Répertoire | Responsabilité | État |
 |---|---|---|
-| [`app/`](app) | Application Android Kotlin, Jetpack Compose, Material 3 et Navigation Compose (M1 à M5 intégrés et validés). | Production / Soutenance |
-| [`backend/`](backend) | API REST Java 21 / Spring Boot, Spring Security, Spring Data JPA/PostgreSQL (Migrations V1–V9, Auth, Nearby, Contributions, Admin). | Production / Soutenance |
-| [`admin/`](admin) | Interface React/TypeScript d'administration (Dashboard, Gestion des ressources, villes, régions, modération). | Production / Soutenance |
+| [`app/`](app) | Application Android Kotlin, Jetpack Compose, Material 3 et Navigation Compose. Écrans temporaires ; catalogue visible en debug uniquement. | Fondation Android |
+| [`backend/`](backend) | API REST Java 21 / Spring Boot, Spring Security et Spring Data JPA/PostgreSQL. | Authentification JWT, sessions et migrations V1–V8; APIs métier à venir |
+| [`admin/`](admin) | Interface React/TypeScript d'administration, accès ADMIN vérifié par l'API, routes métier préparatoires. | Fondation UI et réseau; modules métier à venir |
 | [`database/`](database) | Conventions PostgreSQL ; migrations Flyway exécutables dans `backend/src/main/resources/db/migration/`. | Schéma fondation V1–V8, sans catalogue réel |
 | [`docs/`](docs) | Architecture, API, installation, décisions et guides. | Initial |
 
