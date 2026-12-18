@@ -1,5 +1,7 @@
 package com.supmti.sos_application.features.search
 
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,26 +31,27 @@ import com.supmti.sos_application.core.ui.theme.SOSTheme
 @Composable
 fun SearchScreen(modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf("Tous") }
+    val all = stringResource(R.string.all_filters)
+    var selected by remember(all) { mutableStateOf(all) }
     Column(
         modifier = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = SOSSpacing.ScreenHorizontal, vertical = SOSSpacing.Small),
         verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default),
     ) {
-        SOSTopBar("Trouver de l’aide")
-        SOSSearchBar(query, { query = it }, placeholder = "Rechercher un service…", onFilterClick = {})
+        SOSTopBar(stringResource(R.string.find_help))
+        SOSSearchBar(query, { query = it }, placeholder = stringResource(R.string.search_prompt), onFilterClick = {})
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
-            listOf("Tous", "Santé", "Social", "Juridique").forEach { filter ->
+            listOf(stringResource(R.string.all_filters), stringResource(R.string.health), stringResource(R.string.social), stringResource(R.string.legal)).forEach { filter ->
                 SOSFilterChip(filter, selected == filter, { selected = filter })
             }
         }
-        SOSSectionHeader("Résultats")
+        SOSSectionHeader(stringResource(R.string.results))
         SOSEmptyState(
-            title = "Aucun résultat connecté",
-            message = "La recherche de ressources sera disponible quand une source approuvée sera configurée.",
+            title = stringResource(R.string.results_empty),
+            message = stringResource(R.string.results_hint),
             icon = Icons.Outlined.Search,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
-        Text("Aucune donnée réelle n’est fournie dans cette version de démonstration.")
+        Text(stringResource(R.string.demo_notice))
     }
 }
 

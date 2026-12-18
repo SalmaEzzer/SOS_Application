@@ -1,5 +1,7 @@
 package com.supmti.sos_application.features.favorites
 
+import androidx.compose.ui.res.stringResource
+import com.supmti.sos_application.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,16 +22,16 @@ fun FavoritesScreen(onFindHelp: () -> Unit = {}, modifier: Modifier = Modifier) 
     Column(
         modifier = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = SOSSpacing.ScreenHorizontal, vertical = SOSSpacing.Small),
     ) {
-        SOSTopBar("Mes favoris")
+        SOSTopBar(stringResource(R.string.favorites_title))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             SOSEmptyState(
-                title = "Aucun favori pour le moment",
-                message = "Enregistrez des ressources approuvées pour les retrouver rapidement.",
-                actionLabel = "Trouver de l’aide",
+                title = stringResource(R.string.favorites_empty),
+                message = stringResource(R.string.favorites_hint),
+                actionLabel = stringResource(R.string.find_help),
                 onAction = onFindHelp,
             )
         }
