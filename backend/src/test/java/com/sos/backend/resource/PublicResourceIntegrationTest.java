@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -182,5 +183,64 @@ class PublicResourceIntegrationTest {
         PageResponse<ResourceSummary> resPaid = publicResourceService.findPublicResources(queryPaid, PageRequest.of(0, 10), SupportedLocale.FR_MA);
 
         assertEquals(0, resPaid.content().size(), "Paid resource is suspended, so 0 public results should be returned");
+    }
+
+    @Test
+    @DisplayName("Resources in inactive cities are excluded before pagination")
+    void excludesInactiveCities() {
+        LocationWriter locationWriter = new LocationWriter(jdbcTemplate);
+        UUID inactiveRegId = locationWriter.region(null, "REG_INAC_" + UUID.randomUUID().toString().substring(0, 8), true, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Région Active")));
+        UUID inactiveCityId = locationWriter.city(null, inactiveRegId, "CITY_INAC_" + UUID.randomUUID().toString().substring(0, 8), false, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Ville Inactive")));
+        City inactiveCity = entityManager.find(City.class, inactiveCityId);
+
+        Resource resInInactiveCity = new Resource();
+        resInInactiveCity.setCity(inactiveCity);
+        resInInactiveCity.setPublicationStatus(PublicationStatus.PUBLISHED);
+        resInInactiveCity.setModerationStatus(ModerationStatus.APPROVED);
+        resInInactiveCity.setVerificationStatus(VerificationStatus.VERIFIED);
+        resInInactiveCity.setFeeStatus(FeeStatus.FREE);
+        resInInactiveCity.setPublishedAt(Instant.now());
+        Resource savedRes = resourceRepository.save(resInInactiveCity);
+
+        PageResponse<ResourceSummary> searchResult = publicResourceService.findPublicResources(null, PageRequest.of(0, 10), SupportedLocale.FR_MA);
+
+        boolean foundInactive = searchResult.content().stream().anyMatch(r -> r.id().equals(savedRes.getId()));
+        assertFalse(foundInactive, "Resources in inactive cities must be excluded");
+    }
+
+    @Test
+    @DisplayName("Resources in inactive regions are excluded before pagination")
+    void excludesInactiveRegions() {
+        LocationWriter locationWriter = new LocationWriter(jdbcTemplate);
+        UUID inactiveRegId = locationWriter.region(null, "REG_INAC_" + UUID.randomUUID().toString().substring(0, 8), false, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Région Inactive")));
+        UUID activeCityInInactiveRegId = locationWriter.city(null, inactiveRegId, "CITY_AC_" + UUID.randomUUID().toString().substring(0, 8), true, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Ville Active en Région Inactive")));
+        City cityInInactiveReg = entityManager.find(City.class, activeCityInInactiveRegId);
+
+        Resource resInInactiveReg = new Resource();
+        resInInactiveReg.setCity(cityInInactiveReg);
+        resInInactiveReg.setPublicationStatus(PublicationStatus.PUBLISHED);
+        resInInactiveReg.setModerationStatus(ModerationStatus.APPROVED);
+        resInInactiveReg.setVerificationStatus(VerificationStatus.VERIFIED);
+        resInInactiveReg.setFeeStatus(FeeStatus.FREE);
+        resInInactiveReg.setPublishedAt(Instant.now());
+        Resource savedRes = resourceRepository.save(resInInactiveReg);
+
+        PageResponse<ResourceSummary> searchResult = publicResourceService.findPublicResources(null, PageRequest.of(0, 10), SupportedLocale.FR_MA);
+
+        boolean foundInactiveReg = searchResult.content().stream().anyMatch(r -> r.id().equals(savedRes.getId()));
+        assertFalse(foundInactiveReg, "Resources in inactive regions must be excluded");
+    }
+
+    @Test
+    @DisplayName("mapToResourceSummaries preserves order and injects distances")
+    void mapToResourceSummariesPreservesOrderAndDistances() {
+        List<Resource> list = List.of(publishedApprovedResource);
+        Map<UUID, Double> distances = Map.of(publishedApprovedResource.getId(), 3.7);
+
+        List<ResourceSummary> summaries = publicResourceService.mapToResourceSummaries(list, distances, SupportedLocale.FR_MA);
+
+        assertEquals(1, summaries.size());
+        assertEquals(publishedApprovedResource.getId(), summaries.get(0).id());
+        assertEquals(3.7, summaries.get(0).distanceKm());
     }
 }

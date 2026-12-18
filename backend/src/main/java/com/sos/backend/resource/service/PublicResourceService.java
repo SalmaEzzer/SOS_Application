@@ -5,6 +5,7 @@ import com.sos.backend.common.PageResponse;
 import com.sos.backend.common.SupportedLocale;
 import com.sos.backend.location.dto.CityView;
 import com.sos.backend.location.entity.City;
+import com.sos.backend.location.entity.Region;
 import com.sos.backend.location.service.LocationService;
 import com.sos.backend.resource.dto.ResourceDetail;
 import com.sos.backend.resource.dto.ResourceSearchQuery;
@@ -17,6 +18,8 @@ import com.sos.backend.resource.repository.ResourceRepository;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -52,7 +55,7 @@ public class PublicResourceService {
 
     /**
      * Reusable public visibility and geographic active state specification for JPA queries.
-     * Can be combined by Nearby module (Member 3 - Soufiane) using Specification.where(...).and(...)
+     * Excludes unpublished, unapproved, archived resources, as well as those in inactive cities or regions.
      */
     public static Specification<Resource> publicVisibilitySpec() {
         return (root, criteriaQuery, cb) -> {
@@ -63,6 +66,15 @@ public class PublicResourceService {
 
             Join<Resource, City> cityJoin = root.join("city", JoinType.INNER);
             predicates.add(cb.equal(cityJoin.get("active"), true));
+
+            Subquery<UUID> inactiveRegionSubquery = criteriaQuery.subquery(UUID.class);
+            Root<Region> regionRoot = inactiveRegionSubquery.from(Region.class);
+            inactiveRegionSubquery.select(regionRoot.get("id"))
+                .where(cb.and(
+                    cb.equal(regionRoot.get("id"), cityJoin.get("regionId")),
+                    cb.equal(regionRoot.get("active"), false)
+                ));
+            predicates.add(cb.not(cb.exists(inactiveRegionSubquery)));
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
@@ -144,25 +156,24 @@ public class PublicResourceService {
         return (root, criteriaQuery, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // 1. Mandatory Public Visibility Rules
-            predicates.add(cb.equal(root.get("publicationStatus"), PublicationStatus.PUBLISHED));
-            predicates.add(cb.equal(root.get("moderationStatus"), ModerationStatus.APPROVED));
-            predicates.add(cb.isNull(root.get("archivedAt")));
+            // 1. Mandatory Public Visibility Rules (includes active city and region check)
+            predicates.add(publicVisibilitySpec().toPredicate(root, criteriaQuery, cb));
 
-            // 2. Geographic Active Check (City MUST be active)
-            Join<Resource, City> cityJoin = root.join("city", JoinType.INNER);
-            predicates.add(cb.equal(cityJoin.get("active"), true));
+            Join<Resource, City> cityJoin = (Join<Resource, City>) root.getJoins().stream()
+                    .filter(j -> j.getAttribute().getName().equals("city"))
+                    .findFirst()
+                    .orElseGet(() -> root.join("city", JoinType.INNER));
 
             if (searchQuery == null) {
                 return cb.and(predicates.toArray(new Predicate[0]));
             }
 
-            // 3. FeeStatus Filter (Exact match)
+            // 2. FeeStatus Filter (Exact match)
             if (searchQuery.feeStatus() != null) {
                 predicates.add(cb.equal(root.get("feeStatus"), searchQuery.feeStatus()));
             }
 
-            // 4. Verified Filter
+            // 3. Verified Filter
             if (searchQuery.verified() != null) {
                 if (searchQuery.verified()) {
                     predicates.add(cb.equal(root.get("verificationStatus"), com.sos.backend.resource.entity.VerificationStatus.VERIFIED));
@@ -171,23 +182,23 @@ public class PublicResourceService {
                 }
             }
 
-            // 5. Category Filter
+            // 4. Category Filter
             if (searchQuery.categoryId() != null) {
                 Join<Object, Object> categoriesJoin = root.join("categories", JoinType.INNER);
                 predicates.add(cb.equal(categoriesJoin.get("id"), searchQuery.categoryId()));
             }
 
-            // 6. City Filter
+            // 5. City Filter
             if (searchQuery.cityId() != null) {
                 predicates.add(cb.equal(cityJoin.get("id"), searchQuery.cityId()));
             }
 
-            // 7. Region Filter
+            // 6. Region Filter
             if (searchQuery.regionId() != null) {
                 predicates.add(cb.equal(cityJoin.get("regionId"), searchQuery.regionId()));
             }
 
-            // 8. Text Search (q)
+            // 7. Text Search (q)
             if (searchQuery.q() != null && !searchQuery.q().isBlank()) {
                 String searchPattern = "%" + searchQuery.q().trim().toLowerCase() + "%";
                 Join<Object, Object> translationsJoin = root.join("translations", JoinType.LEFT);
