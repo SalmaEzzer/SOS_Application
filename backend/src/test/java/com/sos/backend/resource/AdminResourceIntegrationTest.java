@@ -58,8 +58,9 @@ class AdminResourceIntegrationTest {
     @Test
     @DisplayName("Admin can create a resource successfully")
     void adminCanCreateResource() {
+        UUID cityId = (UUID) entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(testCity);
         AdminResourceCreateRequest request = new AdminResourceCreateRequest(
-                testCity.getId(),
+                cityId,
                 null,
                 "UTC",
                 FeeStatus.FREE,

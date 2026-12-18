@@ -18,6 +18,9 @@ import com.sos.backend.resource.entity.ResourceOpeningHours;
 import com.sos.backend.resource.entity.ResourceTranslation;
 import com.sos.backend.resource.entity.VerificationStatus;
 import com.sos.backend.resource.mapper.ResourceMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.PersistenceUnitUtil;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,21 +38,36 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ResourceMapperTest {
 
     private ResourceMapper mapper;
+    private EntityManager entityManager;
+    private PersistenceUnitUtil persistenceUnitUtil;
+    private UUID sampleCityId;
 
     @BeforeEach
     void setUp() {
-        mapper = new ResourceMapper();
+        entityManager = mock(EntityManager.class);
+        EntityManagerFactory emf = mock(EntityManagerFactory.class);
+        persistenceUnitUtil = mock(PersistenceUnitUtil.class);
+        when(entityManager.getEntityManagerFactory()).thenReturn(emf);
+        when(emf.getPersistenceUnitUtil()).thenReturn(persistenceUnitUtil);
+
+        sampleCityId = UUID.randomUUID();
+        when(persistenceUnitUtil.getIdentifier(any())).thenReturn(sampleCityId);
+
+        mapper = new ResourceMapper(entityManager);
     }
 
     @Test
     @DisplayName("Maps feeStatus, translations fr-MA and ar-MA with fallback to French")
     void mapsTranslationsAndFeeStatus() {
         Resource resource = createSampleResource();
-        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
+        Map<UUID, CityView> cityMap = createSampleCityMap(sampleCityId);
 
         // 1. fr-MA locale
         ResourceSummary summaryFr = mapper.toSummary(resource, 2.5, SupportedLocale.FR_MA, cityMap);
@@ -76,7 +94,7 @@ class ResourceMapperTest {
     @DisplayName("Excludes private or expired contacts from public summary")
     void excludesPrivateAndExpiredContacts() {
         Resource resource = createSampleResource();
-        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
+        Map<UUID, CityView> cityMap = createSampleCityMap(sampleCityId);
 
         Instant now = Instant.now();
         ResourceContact validPublic = new ResourceContact();
@@ -116,7 +134,7 @@ class ResourceMapperTest {
         Resource resource = createSampleResource();
         resource.setLatitude(null);
         resource.setLongitude(null);
-        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
+        Map<UUID, CityView> cityMap = createSampleCityMap(sampleCityId);
 
         ResourceSummary summary = mapper.toSummary(resource, null, SupportedLocale.FR_MA, cityMap);
         assertNull(summary.coordinates(), "Coordinates must be null when latitude/longitude are null");
@@ -126,7 +144,7 @@ class ResourceMapperTest {
     @DisplayName("Serializes ResourceSummary JSON matching OpenAPI contract with 'type' field in contact")
     void serializesToJsonMatchingOpenApi() throws Exception {
         Resource resource = createSampleResource();
-        Map<UUID, CityView> cityMap = createSampleCityMap(resource.getCity().getId());
+        Map<UUID, CityView> cityMap = createSampleCityMap(sampleCityId);
 
         Instant now = Instant.now();
         ResourceContact contact = new ResourceContact();
@@ -158,11 +176,9 @@ class ResourceMapperTest {
 
     private Resource createSampleResource() {
         UUID resId = UUID.randomUUID();
-        UUID regId = UUID.randomUUID();
-        UUID cityId = UUID.randomUUID();
 
-        Region region = new Region(regId, "RABAT_SALE_KENITRA", true);
-        City city = new City(cityId, regId, "RABAT", true);
+        Region region = new Region();
+        City city = new City();
 
         Category category = new Category();
         category.setId(UUID.randomUUID());

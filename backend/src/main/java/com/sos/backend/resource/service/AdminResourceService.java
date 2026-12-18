@@ -81,6 +81,12 @@ public class AdminResourceService {
         this.entityManager = entityManager;
     }
 
+    private UUID getCityId(City city) {
+        if (city == null) return null;
+        Object id = entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(city);
+        return id instanceof UUID ? (UUID) id : null;
+    }
+
     public PageResponse<ResourceSummary> findAdminResources(
             PublicationStatus publicationStatus,
             UUID cityId,
@@ -106,7 +112,7 @@ public class AdminResourceService {
 
         Page<Resource> page = resourceRepository.findAll(spec, pageable);
         Set<UUID> cityIds = page.getContent().stream()
-                .map(r -> r.getCity() != null ? r.getCity().getId() : null)
+                .map(r -> getCityId(r.getCity()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(cityIds, langTag);
@@ -134,8 +140,9 @@ public class AdminResourceService {
         Resource resource = resourceRepository.findById(resourceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Ressource introuvable"));
 
-        Map<UUID, CityView> cityMap = resource.getCity() != null ?
-                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+        UUID cityId = getCityId(resource.getCity());
+        Map<UUID, CityView> cityMap = cityId != null ?
+                locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
 
         return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
@@ -202,7 +209,8 @@ public class AdminResourceService {
 
         resource = resourceRepository.save(resource);
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        Map<UUID, CityView> cityMap = locationService.findPublicCitiesByIds(Set.of(city.getId()), langTag);
+        UUID cityId = getCityId(city);
+        Map<UUID, CityView> cityMap = cityId != null ? locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
 
         return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
@@ -253,8 +261,9 @@ public class AdminResourceService {
 
         resource = resourceRepository.save(resource);
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        Map<UUID, CityView> cityMap = resource.getCity() != null ?
-                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+        UUID cityId = getCityId(resource.getCity());
+        Map<UUID, CityView> cityMap = cityId != null ?
+                locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
 
         return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
@@ -291,8 +300,9 @@ public class AdminResourceService {
         );
 
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        Map<UUID, CityView> cityMap = resource.getCity() != null ?
-                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+        UUID cityId = getCityId(resource.getCity());
+        Map<UUID, CityView> cityMap = cityId != null ?
+                locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
 
         return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
@@ -314,8 +324,9 @@ public class AdminResourceService {
         );
 
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        Map<UUID, CityView> cityMap = resource.getCity() != null ?
-                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+        UUID cityId = getCityId(resource.getCity());
+        Map<UUID, CityView> cityMap = cityId != null ?
+                locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
 
         return resourceMapper.toDetail(resource, null, locale, cityMap);
     }
@@ -342,8 +353,9 @@ public class AdminResourceService {
         );
 
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        Map<UUID, CityView> cityMap = resource.getCity() != null ?
-                locationService.findPublicCitiesByIds(Set.of(resource.getCity().getId()), langTag) : Map.of();
+        UUID cityId = getCityId(resource.getCity());
+        Map<UUID, CityView> cityMap = cityId != null ?
+                locationService.findPublicCitiesByIds(Set.of(cityId), langTag) : Map.of();
 
         return resourceMapper.toDetail(resource, null, locale, cityMap);
     }

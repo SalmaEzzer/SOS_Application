@@ -26,6 +26,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -186,7 +187,7 @@ class PublicResourceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Resources in inactive cities are excluded before pagination")
+    @DisplayName("Resources in inactive cities are excluded before pagination with exact metadata and findById check")
     void excludesInactiveCities() {
         LocationWriter locationWriter = new LocationWriter(jdbcTemplate);
         UUID inactiveRegId = locationWriter.region(null, "REG_INAC_" + UUID.randomUUID().toString().substring(0, 8), true, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Région Active")));
@@ -206,10 +207,21 @@ class PublicResourceIntegrationTest {
 
         boolean foundInactive = searchResult.content().stream().anyMatch(r -> r.id().equals(savedRes.getId()));
         assertFalse(foundInactive, "Resources in inactive cities must be excluded");
+        assertEquals(1L, searchResult.page().totalElements());
+        assertEquals(1, searchResult.page().totalPages());
+        assertFalse(searchResult.page().hasNext());
+
+        // findPublicResourceById should return Optional.empty()
+        Optional<ResourceDetail> detailOpt = publicResourceService.findPublicResourceById(savedRes.getId(), SupportedLocale.FR_MA);
+        assertFalse(detailOpt.isPresent(), "findPublicResourceById must return empty for resource in inactive city");
+
+        // findPublicResourcesByIds should not return it
+        List<ResourceSummary> batchResult = publicResourceService.findPublicResourcesByIds(List.of(savedRes.getId()), SupportedLocale.FR_MA);
+        assertTrue(batchResult.isEmpty(), "findPublicResourcesByIds must not return resource in inactive city");
     }
 
     @Test
-    @DisplayName("Resources in inactive regions are excluded before pagination")
+    @DisplayName("Resources in inactive regions are excluded before pagination with exact metadata and findById check")
     void excludesInactiveRegions() {
         LocationWriter locationWriter = new LocationWriter(jdbcTemplate);
         UUID inactiveRegId = locationWriter.region(null, "REG_INAC_" + UUID.randomUUID().toString().substring(0, 8), false, List.of(new LocationTranslation(SupportedLocale.FR_MA, "Région Inactive")));
@@ -229,18 +241,68 @@ class PublicResourceIntegrationTest {
 
         boolean foundInactiveReg = searchResult.content().stream().anyMatch(r -> r.id().equals(savedRes.getId()));
         assertFalse(foundInactiveReg, "Resources in inactive regions must be excluded");
+        assertEquals(1L, searchResult.page().totalElements());
+        assertEquals(1, searchResult.page().totalPages());
+        assertFalse(searchResult.page().hasNext());
+
+        // findPublicResourceById should return Optional.empty()
+        Optional<ResourceDetail> detailOpt = publicResourceService.findPublicResourceById(savedRes.getId(), SupportedLocale.FR_MA);
+        assertFalse(detailOpt.isPresent(), "findPublicResourceById must return empty for resource in inactive region");
+
+        // findPublicResourcesByIds should not return it
+        List<ResourceSummary> batchResult = publicResourceService.findPublicResourcesByIds(List.of(savedRes.getId()), SupportedLocale.FR_MA);
+        assertTrue(batchResult.isEmpty(), "findPublicResourcesByIds must not return resource in inactive region");
     }
 
     @Test
-    @DisplayName("mapToResourceSummaries preserves order and injects distances")
+    @DisplayName("Pagination metadata totalElements, totalPages, size, page, and hasNext are correct for exact single resource and multi-page scenarios")
+    void paginationMetadataIsCorrect() {
+        // Scenario 1: Exactly 1 public resource in DB, page size 1
+        PageResponse<ResourceSummary> page0 = publicResourceService.findPublicResources(null, PageRequest.of(0, 1), SupportedLocale.FR_MA);
+        assertEquals(1L, page0.page().totalElements());
+        assertEquals(1, page0.page().totalPages());
+        assertEquals(1, page0.page().size());
+        assertEquals(0, page0.page().page());
+        assertFalse(page0.page().hasNext());
+        assertEquals(1, page0.content().size());
+        assertEquals(publishedApprovedResource.getId(), page0.content().get(0).id());
+
+        // Scenario 2: Add a second public resource for multi-page test
+        Resource secondPublicResource = createResource(PublicationStatus.PUBLISHED, ModerationStatus.APPROVED, VerificationStatus.VERIFIED, FeeStatus.FREE);
+
+        PageRequest pageRequest0 = PageRequest.of(0, 1, Sort.by("id").ascending());
+        PageResponse<ResourceSummary> multiPage0 = publicResourceService.findPublicResources(null, pageRequest0, SupportedLocale.FR_MA);
+        assertEquals(2L, multiPage0.page().totalElements());
+        assertEquals(2, multiPage0.page().totalPages());
+        assertEquals(1, multiPage0.content().size());
+        assertTrue(multiPage0.page().hasNext(), "hasNext must be true on page 0 when there are more pages");
+
+        PageRequest pageRequest1 = PageRequest.of(1, 1, Sort.by("id").ascending());
+        PageResponse<ResourceSummary> multiPage1 = publicResourceService.findPublicResources(null, pageRequest1, SupportedLocale.FR_MA);
+        assertEquals(2L, multiPage1.page().totalElements());
+        assertEquals(2, multiPage1.page().totalPages());
+        assertEquals(1, multiPage1.content().size());
+        assertFalse(multiPage1.page().hasNext(), "hasNext must be false on the last page");
+    }
+
+    @Test
+    @DisplayName("mapToResourceSummaries preserves exact order and injects distinct distances without silent filtering")
     void mapToResourceSummariesPreservesOrderAndDistances() {
-        List<Resource> list = List.of(publishedApprovedResource);
-        Map<UUID, Double> distances = Map.of(publishedApprovedResource.getId(), 3.7);
+        // Create second resource
+        Resource secondResource = createResource(PublicationStatus.PUBLISHED, ModerationStatus.APPROVED, VerificationStatus.VERIFIED, FeeStatus.FREE);
+
+        List<Resource> list = List.of(publishedApprovedResource, secondResource);
+        Map<UUID, Double> distances = Map.of(
+                publishedApprovedResource.getId(), 1.2,
+                secondResource.getId(), 3.7
+        );
 
         List<ResourceSummary> summaries = publicResourceService.mapToResourceSummaries(list, distances, SupportedLocale.FR_MA);
 
-        assertEquals(1, summaries.size());
-        assertEquals(publishedApprovedResource.getId(), summaries.get(0).id());
-        assertEquals(3.7, summaries.get(0).distanceKm());
+        assertEquals(2, summaries.size(), "Exact cardinality of 2 must be preserved");
+        assertEquals(publishedApprovedResource.getId(), summaries.get(0).id(), "Order of first resource must be preserved");
+        assertEquals(1.2, summaries.get(0).distanceKm(), "Distance 1.2 must be injected correctly");
+        assertEquals(secondResource.getId(), summaries.get(1).id(), "Order of second resource must be preserved");
+        assertEquals(3.7, summaries.get(1).distanceKm(), "Distance 3.7 must be injected correctly");
     }
 }

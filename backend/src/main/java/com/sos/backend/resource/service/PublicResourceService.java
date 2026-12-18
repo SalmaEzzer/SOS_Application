@@ -93,7 +93,9 @@ public class PublicResourceService {
     public Optional<ResourceDetail> findPublicResourceById(UUID id, SupportedLocale locale) {
         if (id == null) return Optional.empty();
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        return resourceRepository.findPublicById(id, PublicationStatus.PUBLISHED, ModerationStatus.APPROVED)
+        Specification<Resource> spec = Specification.where(publicVisibilitySpec())
+                .and((root, query, cb) -> cb.equal(root.get("id"), id));
+        return resourceRepository.findOne(spec)
                 .map(r -> {
                     UUID cityId = getCityId(r.getCity());
                     Map<UUID, CityView> cityMap = cityId != null ?
@@ -105,9 +107,9 @@ public class PublicResourceService {
     public List<ResourceSummary> findPublicResourcesByIds(Collection<UUID> ids, SupportedLocale locale) {
         if (ids == null || ids.isEmpty()) return Collections.emptyList();
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();
-        List<Resource> publicResources = resourceRepository.findPublicByIdIn(
-                ids, PublicationStatus.PUBLISHED, ModerationStatus.APPROVED
-        );
+        Specification<Resource> spec = Specification.where(publicVisibilitySpec())
+                .and((root, query, cb) -> root.get("id").in(ids));
+        List<Resource> publicResources = resourceRepository.findAll(spec);
         Set<UUID> cityIds = publicResources.stream()
                 .map(r -> getCityId(r.getCity()))
                 .filter(Objects::nonNull)

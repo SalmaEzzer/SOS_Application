@@ -7,6 +7,7 @@ import com.sos.backend.common.SupportedLocale;
 import com.sos.backend.location.dto.CityView;
 import com.sos.backend.location.dto.Coordinates;
 import com.sos.backend.location.dto.RegionView;
+import com.sos.backend.location.entity.City;
 import com.sos.backend.resource.dto.OpeningHoursView;
 import com.sos.backend.resource.dto.OpeningIntervalView;
 import com.sos.backend.resource.dto.ResourceContactView;
@@ -18,6 +19,7 @@ import com.sos.backend.resource.entity.ResourceContact;
 import com.sos.backend.resource.entity.ResourceOpeningHours;
 import com.sos.backend.resource.entity.ResourceScheduleExceptionDay;
 import com.sos.backend.resource.entity.ResourceTranslation;
+import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -30,6 +32,18 @@ import java.util.UUID;
 
 @Component
 public class ResourceMapper {
+
+    private final EntityManager entityManager;
+
+    public ResourceMapper(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    private UUID getCityId(City city) {
+        if (city == null) return null;
+        Object id = entityManager.getEntityManagerFactory().getPersistenceUnitUtil().getIdentifier(city);
+        return id instanceof UUID ? (UUID) id : null;
+    }
 
     public ResourceSummary toSummary(Resource resource, Double distanceKm, SupportedLocale locale) {
         return toSummary(resource, distanceKm, locale, Instant.now(), Collections.emptyMap());
@@ -49,7 +63,8 @@ public class ResourceMapper {
         String description = tr != null ? tr.getDescription() : null;
 
         List<CategoryView> categories = mapCategories(resource.getCategories(), langTag);
-        CityView cityView = (cityViewMap != null && resource.getCity() != null) ? cityViewMap.get(resource.getCity().getId()) : null;
+        UUID cityId = getCityId(resource.getCity());
+        CityView cityView = (cityViewMap != null && cityId != null) ? cityViewMap.get(cityId) : null;
         RegionView regionView = cityView != null ? cityView.region() : null;
         Coordinates coords = mapCoordinates(resource);
         List<ResourceContactView> contacts = mapContacts(resource.getContacts(), now);
@@ -93,7 +108,8 @@ public class ResourceMapper {
         String accessibilityNotes = tr != null ? tr.getAccessibilityNotes() : null;
 
         List<CategoryView> categories = mapCategories(resource.getCategories(), langTag);
-        CityView cityView = (cityViewMap != null && resource.getCity() != null) ? cityViewMap.get(resource.getCity().getId()) : null;
+        UUID cityId = getCityId(resource.getCity());
+        CityView cityView = (cityViewMap != null && cityId != null) ? cityViewMap.get(cityId) : null;
         RegionView regionView = cityView != null ? cityView.region() : null;
         Coordinates coords = mapCoordinates(resource);
         List<ResourceContactView> contacts = mapContacts(resource.getContacts(), now);
