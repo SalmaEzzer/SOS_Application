@@ -24,7 +24,7 @@ tasks.configureEach {
 
 val offlineMap = providers.gradleProperty("sosOfflineMap").orNull == "true"
 android {
-    sourceSets.getByName("main").java.srcDir(if (offlineMap) "src/mapOffline/java" else "src/mapLibre/java")
+    sourceSets.getByName("main").kotlin.srcDir(if (offlineMap) "src/mapOffline/java" else "src/mapLibre/java")
     namespace = "com.supmti.sos_application"
     compileSdk {
         version = release(37)
