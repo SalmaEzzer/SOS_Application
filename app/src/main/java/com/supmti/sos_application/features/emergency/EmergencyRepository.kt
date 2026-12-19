@@ -37,10 +37,16 @@ class EmergencyRepository(private val api: EmergencyApi) {
         request {
             val response = api.contacts(region, city, service, locale, page)
             require(response.page.page == page)
-            response.copy(content = response.content.filter {
+            val filtered = response.content.filter {
                 it.region.id == region && (it.city == null || it.city.region.id == region) &&
                     (city == null || it.city?.id == city) && (service == null || it.service.id == service)
-            })
+            }
+            val unique = if (city == null) {
+                filtered.sortedBy { it.city != null }.distinctBy { it.service.code }
+            } else {
+                filtered.distinctBy { it.id }
+            }
+            response.copy(content = unique)
         }
 
     suspend fun confirm(listed: ContactDto, locale: String, now: () -> Long) = request {

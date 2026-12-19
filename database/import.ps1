@@ -1,9 +1,25 @@
 param([switch]$Demo)
-$ErrorActionPreference='Stop'
-$OutputEncoding=[Text.UTF8Encoding]::new($false)
-if($Demo){
- Get-Content -Raw -Encoding utf8 "$PSScriptRoot/seed-demo.sql" | docker exec -i sos-complete-demo-v2 sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d sos_demo'
-}else{
- Get-Content -Raw -Encoding utf8 "$PSScriptRoot/seed-rsk.sql" | docker exec -i sos_application-postgres-1 sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB'
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+
+if ($Demo) {
+    $container = 'sos-complete-demo-v2'
+    $db = 'sos_demo'
+    $script = 'seed-demo.sql'
+    $user = 'postgres'
+} else {
+    $container = 'sos_application-postgres-1'
+    $db = $env:POSTGRES_DB
+    if (-not $db) { $db = 'sos' }
+    $user = $env:POSTGRES_USER
+    if (-not $user) { $user = 'sos_app' }
+    $script = 'seed-rsk.sql'
 }
-if($LASTEXITCODE){throw 'Import SQL interrompu'}
+
+$sqlPath = Join-Path $PSScriptRoot $script
+$sqlContent = [System.IO.File]::ReadAllText($sqlPath, [System.Text.Encoding]::UTF8)
+$sqlContent | docker exec -i $container sh -c "psql -v ON_ERROR_STOP=1 -U $user -d $db"
+if ($LASTEXITCODE) { throw "Import SQL interrompu pour $script" }
+Write-Host "Import réussi pour $script sur la base $db"

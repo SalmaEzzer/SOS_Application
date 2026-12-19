@@ -59,6 +59,10 @@ class EmergencyViewModel(
             )
             is NetworkResult.Failure -> current.copy(loading = false, issue = SosIssue.DIRECTORY)
         }
+        val firstRegion = current.regions.firstOrNull()
+        if (firstRegion != null && current.region == null) {
+            selectRegion(firstRegion)
+        }
     }
 
     fun selectRegion(region: RegionDto) {
