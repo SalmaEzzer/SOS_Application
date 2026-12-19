@@ -32,8 +32,10 @@ class EmergencyViewModel(
     private val locale: String,
     private val now: () -> Long = System::currentTimeMillis,
     private val scope: CoroutineScope? = null,
+    initialRegion: RegionDto? = null,
+    initialCity: CityDto? = null,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(EmergencyUiState())
+    private val mutable = MutableStateFlow(EmergencyUiState(region = initialRegion, city = initialCity))
     val state = mutable.asStateFlow()
     private var current: EmergencyUiState
         get() = mutable.value
@@ -50,18 +52,30 @@ class EmergencyViewModel(
         load = (scope ?: viewModelScope).launch { block() }
     }
 
-    private fun directory() = start(EmergencyUiState()) {
+    private fun directory() = start(current) {
         val result = repository.directory(locale)
         currentCoroutineContext().ensureActive()
         current = when (result) {
-            is NetworkResult.Success -> current.copy(
-                regions = result.value.first, services = result.value.second, loading = false,
-            )
+            is NetworkResult.Success -> {
+                val regions = result.value.first
+                val services = result.value.second
+                val targetRegion = current.region ?: regions.firstOrNull { it.code == "RSK" } ?: regions.firstOrNull()
+                current.copy(regions = regions, services = services, region = targetRegion, loading = false)
+            }
             is NetworkResult.Failure -> current.copy(loading = false, issue = SosIssue.DIRECTORY)
         }
-        val firstRegion = current.regions.firstOrNull()
-        if (firstRegion != null && current.region == null) {
-            selectRegion(firstRegion)
+        val currentRegion = current.region
+        if (currentRegion != null) {
+            val cities = repository.cities(currentRegion.id, locale)
+            currentCoroutineContext().ensureActive()
+            when (cities) {
+                is NetworkResult.Success -> {
+                    val matchingCity = current.city?.let { c -> cities.value.find { it.id == c.id } }
+                    current = current.copy(cities = cities.value, city = matchingCity)
+                }
+                is NetworkResult.Failure -> current = current.copy(issue = SosIssue.CITIES)
+            }
+            fetch(0)
         }
     }
 
@@ -122,7 +136,6 @@ class EmergencyViewModel(
         current = current.copy(contacts = current.contacts.filter { it.isCurrent(now()) })
     }
 
-    // Invoked from the screen's coroutine scope. Leaving the screen cancels the check.
     suspend fun checkAndDial(contact: ContactDto, openDialer: (String) -> Boolean) {
         if (current.loading || current.checking != null || contact !in current.contacts ||
             contact.dialable(now()) == null) return

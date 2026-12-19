@@ -148,4 +148,21 @@ class EmergencyViewModelTest {
         assertEquals(instant + 123, epoch("2026-01-01T12:00:00.123456789Z"))
         assertNull(epoch("2026-02-30T00:00:00Z"))
     }
+
+    @Test fun regionalContactsAccessibleWhenCitySelected() = runBlocking {
+        val regionContact = item.copy(id = "reg", city = null)
+        val cityContact = item.copy(id = "cit", city = city)
+        val otherCity = CityDto("other-c", "OC", "Autre ville", first)
+        val otherCityContact = item.copy(id = "other-cit", city = otherCity)
+        rows = listOf(regionContact, cityContact, otherCityContact)
+
+        val vm = model()
+        vm.selectRegion(first)
+        vm.selectCity(city)
+
+        val currentContacts = vm.state.value.contacts
+        assertTrue(currentContacts.any { it.id == "reg" })
+        assertTrue(currentContacts.any { it.id == "cit" })
+        assertFalse(currentContacts.any { it.id == "other-cit" })
+    }
 }

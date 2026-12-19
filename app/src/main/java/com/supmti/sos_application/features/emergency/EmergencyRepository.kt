@@ -35,18 +35,23 @@ class EmergencyRepository(private val api: EmergencyApi) {
 
     suspend fun contacts(region: String, city: String?, service: String?, locale: String, page: Int) =
         request {
-            val response = api.contacts(region, city, service, locale, page)
-            require(response.page.page == page)
-            val filtered = response.content.filter {
-                it.region.id == region && (it.city == null || it.city.region.id == region) &&
-                    (city == null || it.city?.id == city) && (service == null || it.service.id == service)
-            }
-            val unique = if (city == null) {
-                filtered.sortedBy { it.city != null }.distinctBy { it.service.code }
+            if (city != null) {
+                val regionWide = api.contacts(region, null, service, locale, 0)
+                val citySpecific = api.contacts(region, city, service, locale, page)
+                val combined = (regionWide.content + citySpecific.content).filter {
+                    it.region.id == region && (service == null || it.service.id == service)
+                }
+                val unique = combined.distinctBy { listOf(it.id, it.phoneNumber, it.city?.id) }
+                EmergencyPage(unique, PageInfo(page, citySpecific.page.size, unique.size.toLong(), 1, false))
             } else {
-                filtered.distinctBy { it.id }
+                val response = api.contacts(region, null, service, locale, page)
+                require(response.page.page == page)
+                val filtered = response.content.filter {
+                    it.region.id == region && (service == null || it.service.id == service)
+                }
+                val unique = filtered.distinctBy { listOf(it.id, it.phoneNumber, it.city?.id) }
+                response.copy(content = unique)
             }
-            response.copy(content = unique)
         }
 
     suspend fun confirm(listed: ContactDto, locale: String, now: () -> Long) = request {

@@ -15,7 +15,7 @@ if ($Demo) {
     if (-not $db) { $db = 'sos' }
     $user = $env:POSTGRES_USER
     if (-not $user) { $user = 'sos_app' }
-    $script = 'seed-rsk.sql'
+    $script = 'seed-national.sql'
 }
 
 $sqlPath = Join-Path $PSScriptRoot $script
