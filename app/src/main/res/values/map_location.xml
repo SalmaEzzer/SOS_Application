@@ -1,0 +1,34 @@
+<resources>
+    <string name="sos_map_title">Aide autour de vous</string>
+    <string name="sos_map_auto">Ma position</string>
+    <string name="sos_map_locate">Utiliser ma position</string>
+    <string name="sos_map_privacy">La localisation est facultative. Votre position reste en mémoire uniquement pendant la consultation de cet écran.</string>
+    <string name="sos_map_missing">La localisation n’est pas activée dans cette version de l’application. Choisissez votre zone manuellement.</string>
+    <string name="sos_map_request">Autorisation en attente…</string>
+    <string name="sos_map_denied">Permission refusée. Vous pouvez choisir votre zone manuellement.</string>
+    <string name="sos_map_blocked">La localisation n’est pas autorisée. Vérifiez les permissions dans les paramètres de l’application.</string>
+    <string name="sos_map_disabled">La localisation de l’appareil est désactivée.</string>
+    <string name="sos_map_settings">Ouvrir les paramètres</string>
+    <string name="sos_map_loading">Recherche de votre position…</string>
+    <string name="sos_map_unavailable">Position indisponible. Réessayez ou choisissez une zone.</string>
+    <string name="sos_map_invalid">Coordonnées invalides. La position a été ignorée.</string>
+    <string name="sos_map_timeout">Délai dépassé. Réessayez ou choisissez une zone.</string>
+    <string name="sos_map_cancel">Annuler</string>
+    <string name="sos_map_cancelled">Recherche annulée.</string>
+    <string name="sos_map_approx">Position obtenue avec l’autorisation approximative.</string>
+    <string name="sos_map_precise">Position obtenue avec l’autorisation précise.</string>
+    <string name="sos_map_manual">Choisir une zone</string>
+    <string name="sos_map_text">Saisie manuelle</string>
+    <string name="sos_map_region">Région</string>
+    <string name="sos_map_city">Ville (facultatif)</string>
+    <string name="sos_map_choose">Choisir une région</string>
+    <string name="sos_map_all">Toute la région</string>
+    <string name="sos_map_apply">Utiliser cette zone</string>
+    <string name="sos_map_local">Zone saisie sur cet appareil, sans validation géographique.</string>
+    <string name="sos_map_selected">Zone sélectionnée</string>
+    <string name="sos_map_error">Impossible de charger le catalogue. La saisie manuelle reste disponible.</string>
+    <string name="sos_map_retry">Réessayer</string>
+    <string name="sos_map_directory">Chargement des zones…</string>
+    <string name="sos_map_empty">Aucune zone disponible dans le catalogue.</string>
+    <string name="sos_map_info">La carte et les résultats à proximité ne sont pas encore disponibles.</string>
+</resources>

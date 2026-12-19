@@ -1,4 +1,5 @@
 [versions]
+maplibre = "13.5.5"
 agp = "9.5.2"
 kotlin = "2.4.10"
 composeBom = "2026.09.00"
@@ -18,6 +19,7 @@ coroutines = "1.11.0"
 lifecycle = "2.11.1"
 
 [libraries]
+maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
