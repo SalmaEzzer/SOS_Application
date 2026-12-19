@@ -109,11 +109,15 @@ public class CategoryService {
         category.setCreatedAt(Instant.now());
         category.setUpdatedAt(Instant.now());
 
-        Set<CategoryTranslation> translations = new HashSet<>();
-        for (CategoryTranslationDto dto : request.translations()) {
-            translations.add(new CategoryTranslation(null, dto.locale().languageTag(), dto.name(), dto.description()));
+        if (request.translations() == null || request.translations().isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Traduction obligatoire.");
         }
-        category.setTranslations(translations);
+        category = categoryRepository.save(category);
+        Set<CategoryTranslation> translations = category.getTranslations();
+        for (CategoryTranslationDto dto : request.translations()) {
+            translations.add(new CategoryTranslation(category.getId(), dto.locale().languageTag(), dto.name(), dto.description()));
+        }
+
 
         category = categoryRepository.save(category);
         String langTag = locale != null ? locale.languageTag() : SupportedLocale.FR_MA.languageTag();

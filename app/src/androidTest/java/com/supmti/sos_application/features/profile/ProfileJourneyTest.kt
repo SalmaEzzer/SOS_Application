@@ -65,7 +65,7 @@ class ProfileJourneyTest {
             compose.onNodeWithText("Accueil").assertIsSelected()
             compose.onNodeWithText(address).assertDoesNotExist()
             compose.onNodeWithContentDescription("SOS, contacts d’urgence").performClick()
-            compose.onNodeWithText("Informations d’urgence").assertIsDisplayed()
+            compose.onNodeWithText(activity.getString(R.string.sos_em_title)).assertIsDisplayed()
             compose.onNodeWithText("Accueil").performClick()
             openProfile()
             fields().assertCountEquals(2)

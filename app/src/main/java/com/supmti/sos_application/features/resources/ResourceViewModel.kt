@@ -1,6 +1,8 @@
 package com.supmti.sos_application.features.resources
 
 import androidx.lifecycle.ViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.supmti.sos_application.core.network.NetworkResult
 import com.supmti.sos_application.core.network.UiState
@@ -22,6 +24,13 @@ class ResourceViewModel(
     private val _categoriesState = MutableStateFlow<UiState<List<CategoryViewDto>>>(UiState.Loading)
     val categoriesState: StateFlow<UiState<List<CategoryViewDto>>> = _categoriesState.asStateFlow()
 
+    var region by androidx.compose.runtime.mutableStateOf<com.supmti.sos_application.features.emergency.RegionDto?>(null)
+    var city by androidx.compose.runtime.mutableStateOf<com.supmti.sos_application.features.emergency.CityDto?>(null)
+    var areaLanguage: String? = null
+    var page by androidx.compose.runtime.mutableIntStateOf(0)
+    var hasNext by androidx.compose.runtime.mutableStateOf(false)
+    var onlyFree by androidx.compose.runtime.mutableStateOf(false)
+    var onlyVerified by androidx.compose.runtime.mutableStateOf(false)
     var pendingCategory: String? = null
     var pendingQuery = ""
     private var searchVersion = 0L
@@ -29,7 +38,7 @@ class ResourceViewModel(
     fun loadHomeData() {
         viewModelScope.launch {
             loadCategories()
-            searchResources()
+            searchResources(feeStatus = null, verified = null)
         }
     }
 
@@ -50,17 +59,21 @@ class ResourceViewModel(
     fun searchResources(
         q: String? = null,
         categoryId: String? = null,
-        cityId: String? = null,
-        feeStatus: String? = null,
+        cityId: String? = city?.id,
+        requestedPage: Int = 0,
+        verified: Boolean? = true.takeIf { onlyVerified },
+        feeStatus: String? = if (onlyFree) "FREE" else null,
     ) {
         val version = ++searchVersion
         viewModelScope.launch {
             if (version != searchVersion) return@launch
             _resourcesState.value = UiState.Loading
-            val result = repository.searchResources(q = q?.trim()?.takeIf { it.isNotEmpty() }, categoryId = categoryId, cityId = cityId, feeStatus = feeStatus)
+            val result = repository.searchResources(q = q?.trim()?.takeIf { it.isNotEmpty() }, categoryId = categoryId, cityId = cityId, regionId = region?.id, page = requestedPage, verified = verified, feeStatus = feeStatus)
             if (version != searchVersion) return@launch
             when (result) {
                 is NetworkResult.Success -> {
+                    page = result.value.page.page
+                    hasNext = result.value.page.hasNext
                     _resourcesState.value = UiState.Success(result.value.content)
                 }
                 is NetworkResult.Failure -> {

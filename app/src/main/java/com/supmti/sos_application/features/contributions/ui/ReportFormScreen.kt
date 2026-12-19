@@ -44,8 +44,9 @@ internal fun ReportFormScreen(
     onSubmitted: (ReportReceiptDto) -> Unit = {},
     onBack: (() -> Unit)? = null,
     initialResourceId: String? = null,
+    emergency: Boolean = false,
 ) {
-    var targetType by remember { mutableStateOf(ReportTargetTypeDto.RESOURCE) }
+    var targetType by remember { mutableStateOf(if (emergency) ReportTargetTypeDto.EMERGENCY_CONTACT else ReportTargetTypeDto.RESOURCE) }
     var targetId by remember(initialResourceId) { mutableStateOf(initialResourceId.orEmpty()) }
     var reportType by remember { mutableStateOf(ReportTypeDto.OTHER) }
     var description by remember { mutableStateOf("") }
@@ -75,14 +76,14 @@ internal fun ReportFormScreen(
         Text(stringResource(R.string.report_target_type_title), style = MaterialTheme.typography.titleMedium)
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
             ReportTargetTypeDto.entries.forEach { value ->
-                SOSFilterChip(value.label(), targetType == value, { targetType = value })
+                SOSFilterChip(value.label(), targetType == value, { if (initialResourceId == null) targetType = value }, enabled = initialResourceId == null)
             }
         }
         OutlinedTextField(
             value = targetId,
             onValueChange = { targetId = it; validationMessage = null },
             label = { Text(stringResource(R.string.report_target_id)) },
-            supportingText = { Text(stringResource(R.string.report_target_picker_pending)) },
+            readOnly = initialResourceId != null,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),

@@ -1,3 +1,4 @@
+import { QueuePage } from "./QueuePage";
 import { useLocale } from "../app/LocaleProvider";
 import { Icon, type IconName } from "../components/Icon";
 import { Card, EmptyState, StatusBadge } from "../components/ui";
@@ -6,6 +7,9 @@ export type AdminModule = "resources" | "categories" | "cities" | "users" | "pro
 
 export function ModulePage({ module, icon }: { module: AdminModule; icon: IconName }) {
   const { t } = useLocale();
+  if (module === "resources" || module === "categories" || module === "proposals" || module === "reports") {
+    return <QueuePage key={module} module={module} />;
+  }
   const isSettings = module === "settings";
   return <div className="page-stack">
     <Card className="module-intro">

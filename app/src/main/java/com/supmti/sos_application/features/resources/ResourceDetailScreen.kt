@@ -26,6 +26,8 @@ fun ResourceDetailScreen(
     resourceId: String,
     viewModel: ResourceViewModel,
     onBack: () -> Unit,
+    report: () -> Unit = {},
+    login: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.detailState.collectAsState()
@@ -66,6 +68,7 @@ fun ResourceDetailScreen(
                             .padding(SOSSpacing.ScreenHorizontal),
                         verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default)
                     ) {
+                        com.supmti.sos_application.features.favorites.FavoriteActions(detail.id, report, login)
                         Text(detail.name, style = MaterialTheme.typography.headlineSmall)
                         if (!detail.description.isNullOrBlank()) {
                             Text(detail.description, style = MaterialTheme.typography.bodyLarge, color = SOSColors.TextSecondary)
@@ -76,7 +79,7 @@ fun ResourceDetailScreen(
                         }
                         HorizontalDivider()
                         Text(stringResource(R.string.localization), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.city_label, detail.city.name, detail.region.name))
+                        Text(listOfNotNull(detail.city?.name, detail.region?.name).joinToString(", "))
                         if (!detail.addressText.isNullOrBlank()) {
                             Text(stringResource(R.string.address_label, detail.addressText))
                         }

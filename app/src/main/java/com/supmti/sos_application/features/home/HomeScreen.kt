@@ -113,7 +113,7 @@ fun HomeScreen(
                 }
             }
 
-            SOSCitySelector(cityName = stringResource(R.string.city_rabat))
+            com.supmti.sos_application.features.resources.AreaFilter(viewModel) { viewModel.searchResources(feeStatus = null, verified = null) }
             Column(verticalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                 Text(stringResource(R.string.welcome), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.welcome_text), style = MaterialTheme.typography.bodyLarge, color = SOSColors.TextSecondary)

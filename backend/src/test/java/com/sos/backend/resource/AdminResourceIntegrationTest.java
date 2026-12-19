@@ -70,7 +70,15 @@ class AdminResourceIntegrationTest {
                 List.of()
         );
 
-        ResourceDetail created = adminResourceService.createResource(request, UUID.randomUUID(), SupportedLocale.FR_MA);
+        UUID author = UUID.randomUUID();
+        jdbcTemplate.update("insert into sos.users(id,email,password_hash) values (?,?,?)",
+                author, author + "@example.invalid", "test-only-unusable");
+        ResourceDetail created = adminResourceService.createResource(request, author, SupportedLocale.FR_MA);
+        entityManager.flush();
+        entityManager.clear();
+        org.junit.jupiter.api.Assertions.assertEquals("Hôpital Test", jdbcTemplate.queryForObject(
+                "select name from sos.resource_translations where resource_id=? and locale='fr-MA'",
+                String.class, created.id()));
         assertNotNull(created);
         assertNotNull(created.id());
     }

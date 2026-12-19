@@ -53,7 +53,7 @@ class AccountJourneyTest {
         fields().assertCountEquals(2)
         capture("sos-login.png")
         compose.onNodeWithContentDescription("SOS, contacts d’urgence").performClick()
-        compose.onNodeWithText("Informations d’urgence").assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(R.string.sos_em_title)).assertIsDisplayed()
         compose.onNodeWithText("Favoris").performClick()
         button(R.string.auth_register).performScrollTo().performClick()
         compose.waitForIdle()

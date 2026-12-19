@@ -146,7 +146,7 @@ class SettingsJourneyTest {
             assertNull(client.sessionManager.currentTokens())
             denied(replacement)
             ui.onNodeWithContentDescription("SOS, contacts d’urgence").performClick()
-            waitText("Informations d’urgence")
+            waitText(ui.activity.getString(com.supmti.sos_application.R.string.sos_em_title))
         } finally {
             if (client.sessionManager.state.value == SessionState.Authenticated) runBlocking { auth.logout() }
             app.languages.select(Language.French)

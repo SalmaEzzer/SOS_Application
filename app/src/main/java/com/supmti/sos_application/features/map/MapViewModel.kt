@@ -22,6 +22,7 @@ enum class NearbyStatus { IDLE, LOADING, EMPTY, READY, ERROR }
 enum class DirectoryFailure { NETWORK, OTHER }
 
 data class MapUiState(
+    val radius: Int = 5,
     val nearby: NearbyStatus = NearbyStatus.IDLE,
     val overlay: MapOverlay = MapOverlay(),
     val position: PositionState = PositionState.Idle,
@@ -40,7 +41,7 @@ class MapViewModel(
     private val locale: String = "fr-MA",
     private val timeoutMillis: Long = 15_000L,
     private val testScope: CoroutineScope? = null,
-    private val loadMarkers: (suspend (Coordinates, String) -> List<MapMarker>)? = null,
+    private val loadMarkers: (suspend (Coordinates, String, Int) -> List<MapMarker>)? = null,
 ) : ViewModel() {
     private val scope get() = testScope ?: viewModelScope
     private val mutable = MutableStateFlow(MapUiState())
@@ -115,6 +116,14 @@ class MapViewModel(
         mutable.update { it.copy(nearby = NearbyStatus.IDLE, overlay = it.overlay.replace(emptyList())) }
     }
 
+    internal fun changeRadius(radius: Int) {
+        require(radius in 1..100)
+        if (mutable.value.radius == radius) return
+        markers?.cancel()
+        mutable.update { it.copy(radius = radius, overlay = it.overlay.replace(emptyList()), nearby = NearbyStatus.IDLE) }
+        if (mutable.value.position is PositionState.Located) refreshMarkers()
+    }
+
     internal fun refreshMarkers() {
         val load = loadMarkers ?: return
         val fix = state.value.position as? PositionState.Located ?: return
@@ -122,7 +131,7 @@ class MapViewModel(
         mutable.update { it.copy(nearby = NearbyStatus.LOADING) }
         markers = scope.launch {
             val result = try {
-                withTimeoutOrNull(timeoutMillis) { load(fix.coordinates, locale) }
+                withTimeoutOrNull(timeoutMillis) { load(fix.coordinates, locale, mutable.value.radius) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

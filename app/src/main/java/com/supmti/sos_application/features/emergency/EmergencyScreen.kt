@@ -34,14 +34,14 @@ internal fun dialIntent(number: String?): Intent =
     Intent(Intent.ACTION_DIAL, number?.let { Uri.fromParts("tel", it, null) })
 
 @Composable
-fun EmergencyScreen(modifier: Modifier = Modifier) {
+fun EmergencyScreen(modifier: Modifier = Modifier, report: ((String) -> Unit)? = null) {
     val app = LocalContext.current.applicationContext as SOSApplication
     val api = remember(app) { app.apiClient.createService(EmergencyApi::class.java) }
-    EmergencyRoute(api, modifier)
+    EmergencyRoute(api, modifier, report)
 }
 
 @Composable
-internal fun EmergencyRoute(api: EmergencyApi, modifier: Modifier = Modifier) {
+internal fun EmergencyRoute(api: EmergencyApi, modifier: Modifier = Modifier, report: ((String) -> Unit)? = null) {
     val arabic = LocalConfiguration.current.locales[0].language == "ar"
     val locale = if (arabic) "ar-MA" else "fr-MA"
     val layout = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = SOSSpacing.ScreenHorizontal)
@@ -119,7 +119,7 @@ internal fun EmergencyRoute(api: EmergencyApi, modifier: Modifier = Modifier) {
             }
         }
         items(state.contacts, key = { it.id }) { contact ->
-            ContactCard(contact, arabic, state) {
+            ContactCard(contact, arabic, state, report) {
                 scope.launch {
                     model.checkAndDial(contact) { number ->
                         if (!view.isAttachedToWindow || !view.hasWindowFocus()) false
@@ -184,7 +184,7 @@ private fun Selector(label: String, value: String, choices: List<String>, arabic
 }
 
 @Composable
-private fun ContactCard(contact: ContactDto, arabic: Boolean, state: EmergencyUiState, check: () -> Unit) {
+private fun ContactCard(contact: ContactDto, arabic: Boolean, state: EmergencyUiState, report: ((String) -> Unit)?, check: () -> Unit) {
     val now = System.currentTimeMillis()
     if (!contact.isCurrent(now)) return
     val number = contact.dialable(now)
@@ -200,6 +200,9 @@ private fun ContactCard(contact: ContactDto, arabic: Boolean, state: EmergencyUi
             Text(contact.city?.name ?: contact.region.name, color = SOSColors.TextSecondary)
             if (arabic) SOSStatusBadge(stringResource(R.string.sos_em_verified)) else SOSVerifiedBadge(true)
             if (number != null) Text("\u2066" + number + "\u2069", style = MaterialTheme.typography.headlineMedium)
+            if (report != null) androidx.compose.material3.TextButton(onClick = { report(contact.id) }) {
+                Text(if (arabic) "إبلاغ" else "Signaler")
+            }
             Text(stringResource(R.string.sos_em_official) + " · " + contact.source?.name + " — " + contact.source?.authority)
             Text(stringResource(R.string.sos_em_checked) + " · " + date(contact.verifiedAt))
             Text(stringResource(R.string.sos_em_until) + " · " + date(contact.validUntil))

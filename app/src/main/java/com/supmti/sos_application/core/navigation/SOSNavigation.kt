@@ -103,9 +103,10 @@ internal object ContributionRoutes {
 internal class ContributionActions(private val nav: NavHostController) {
     fun propose() = nav.navigate(ContributionRoutes.NewProposal) { launchSingleTop = true }
 
-    fun report(resourceId: UUID? = null) {
+    fun report(resourceId: UUID? = null, emergency: Boolean = false) {
         if (nav.currentDestination?.route == ContributionRoutes.NewReport) return
         nav.navigate(ContributionRoutes.NewReport)
+        nav.currentBackStackEntry?.savedStateHandle?.set("emergency", emergency)
         nav.currentBackStackEntry?.savedStateHandle?.set("resourceId", resourceId?.toString())
     }
 }
@@ -251,11 +252,11 @@ fun SOSNavigation() {
                     onResourceClick = { resourceId -> navController.navigate("${SOSRoutes.ResourceDetail}/$resourceId") }
                 )
             }
-            composable(SOSRoutes.Emergency) { EmergencyScreen() }
+            composable(SOSRoutes.Emergency) { EmergencyScreen(report = { contributions.report(UUID.fromString(it), true) }) }
             composable(SOSRoutes.Map) { MapScreen { id -> navController.navigate("${SOSRoutes.ResourceDetail}/$id") } }
             composable(SOSRoutes.Favorites) {
                 PrivateDestination(onGuest = { navController.popBackStack(SOSRoutes.Home, false) }) {
-                    FavoritesScreen(onFindHelp = { navController.navigate(SOSRoutes.Search) })
+                    FavoritesScreen(open = { id -> navController.navigate("${SOSRoutes.ResourceDetail}/$id") }, onFindHelp = { navController.navigate(SOSRoutes.Search) })
                 }
             }
             composable(SOSRoutes.Profile) {
@@ -306,6 +307,7 @@ fun SOSNavigation() {
                                         ReportListScreen(model, onBack = back, onCreateReport = { contributions.report() })
                                     } else {
                                         ReportFormScreen(model, onBack = back,
+                                            emergency = entry.savedStateHandle.get<Boolean>("emergency") == true,
                                             initialResourceId = entry.savedStateHandle.get<String>("resourceId"),
                                             onSubmitted = { submitted(ContributionRoutes.Reports) })
                                     }
@@ -340,6 +342,8 @@ fun SOSNavigation() {
                 val resourceId = backStackEntry.arguments?.getString("resourceId") ?: ""
                 ResourceDetailScreen(
                     resourceId = resourceId,
+                    report = { contributions.report(UUID.fromString(resourceId)) },
+                    login = { navController.navigate(SOSRoutes.Favorites) },
                     viewModel = resourceViewModel,
                     onBack = { navController.popBackStack() }
                 )

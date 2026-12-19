@@ -13,12 +13,13 @@ class NearbyMarkersTest {
         override suspend fun current(access: LocationAccess) = Coordinates(1.0, 2.0)
     }
 
-    private fun model(load: suspend (Coordinates, String) -> List<MapMarker>) =
+    private fun model(load: suspend (Coordinates, String, Int) -> List<MapMarker>) =
         MapViewModel(source, locale = "ar-MA", testScope = CoroutineScope(Dispatchers.Unconfined), loadMarkers = load)
 
     @Test fun onlyAfterPermissionAndFix() {
         var calls = 0
-        val vm = model { point, language ->
+        val vm = model { point, language, radius ->
+            assertEquals(5, radius)
             assertEquals("ar-MA", language)
             assertEquals(1.0, point.latitude, 0.0)
             calls++
@@ -43,7 +44,7 @@ class NearbyMarkersTest {
 
     @Test fun errorThenEmpty() {
         var failed = false
-        val vm = model { _, _ ->
+        val vm = model { _, _, _ ->
             if (!failed) {
                 failed = true
                 throw IOException()
@@ -59,7 +60,7 @@ class NearbyMarkersTest {
     @Test fun staleResponseCannotReplaceNewResults() {
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        val vm = model { _, _ ->
+        val vm = model { _, _, _ ->
             if (++calls == 1) {
                 withContext(NonCancellable) { gate.await() }
                 listOf(marker)
@@ -75,7 +76,7 @@ class NearbyMarkersTest {
 
     @Test fun manualSelectionCancelsPendingResults() {
         val gate = CompletableDeferred<Unit>()
-        val vm = model { _, _ ->
+        val vm = model { _, _, _ ->
             withContext(NonCancellable) { gate.await() }
             listOf(marker)
         }
@@ -104,7 +105,7 @@ class NearbyMarkersTest {
     @Test fun lostForegroundDiscardsLateMarkersAndSelection() {
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        val vm = model { _, _ ->
+        val vm = model { _, _, _ ->
             if (++calls > 1) withContext(NonCancellable) { gate.await() }
             listOf(marker, marker)
         }

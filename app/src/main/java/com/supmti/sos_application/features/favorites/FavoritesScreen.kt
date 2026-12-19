@@ -18,7 +18,7 @@ import com.supmti.sos_application.core.ui.theme.SOSSpacing
 import com.supmti.sos_application.core.ui.theme.SOSTheme
 
 @Composable
-fun FavoritesScreen(onFindHelp: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun FavoritesScreen(onFindHelp: () -> Unit = {}, open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxSize().statusBarsPadding().padding(horizontal = SOSSpacing.ScreenHorizontal, vertical = SOSSpacing.Small),
     ) {
@@ -28,12 +28,12 @@ fun FavoritesScreen(onFindHelp: () -> Unit = {}, modifier: Modifier = Modifier) 
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SOSEmptyState(
+            FavoriteList(open) { SOSEmptyState(
                 title = stringResource(R.string.favorites_empty),
                 message = stringResource(R.string.favorites_hint),
                 actionLabel = stringResource(R.string.find_help),
                 onAction = onFindHelp,
-            )
+            ) }
         }
     }
 }

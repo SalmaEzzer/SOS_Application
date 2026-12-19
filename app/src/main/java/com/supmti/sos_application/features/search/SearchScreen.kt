@@ -1,5 +1,8 @@
 package com.supmti.sos_application.features.search
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +55,8 @@ fun SearchScreen(
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(viewModel.pendingQuery) }
     val resourcesState by viewModel.resourcesState.collectAsState()
     val categoriesState by viewModel.categoriesState.collectAsState()
+    val ar = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar"
+    var showFilters by androidx.compose.runtime.remember { mutableStateOf(viewModel.onlyFree || viewModel.onlyVerified) }
     var selectedCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(viewModel.pendingCategory) }
 
     LaunchedEffect(Unit) {
@@ -66,6 +71,9 @@ fun SearchScreen(
         verticalArrangement = Arrangement.spacedBy(SOSSpacing.Default),
     ) {
         SOSTopBar(stringResource(R.string.find_help))
+        com.supmti.sos_application.features.resources.AreaFilter(viewModel) {
+            viewModel.searchResources(q = query, categoryId = selectedCategory)
+        }
         SOSSearchBar(
             value = query,
             onValueChange = {
@@ -74,13 +82,24 @@ fun SearchScreen(
             },
             placeholder = stringResource(R.string.search_prompt),
             onFilterClick = {
+                showFilters = !showFilters
                 viewModel.searchResources(q = query, categoryId = selectedCategory)
             }
         )
 
+        if (showFilters) Row(horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
+            SOSFilterChip(if (ar) "مجاني" else "Gratuit", viewModel.onlyFree, {
+                viewModel.onlyFree = !viewModel.onlyFree
+                viewModel.searchResources(query, selectedCategory)
+            })
+            SOSFilterChip(if (ar) "موثّق" else "Vérifié", viewModel.onlyVerified, {
+                viewModel.onlyVerified = !viewModel.onlyVerified
+                viewModel.searchResources(query, selectedCategory)
+            })
+        }
         when (val catState = categoriesState) {
             is UiState.Success -> {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(SOSSpacing.Small)) {
                     SOSFilterChip(
                         label = stringResource(R.string.all_filters),
                         selected = selectedCategory == null,
@@ -89,7 +108,7 @@ fun SearchScreen(
                             viewModel.searchResources(q = query, categoryId = null)
                         }
                     )
-                    catState.value.take(3).forEach { cat ->
+                    catState.value.forEach { cat ->
                         SOSFilterChip(
                             label = cat.name,
                             selected = selectedCategory == cat.id,
@@ -110,6 +129,15 @@ fun SearchScreen(
             is UiState.Error -> SOSErrorState(message = stringResource(R.string.error_search), onRetry = { viewModel.searchResources(q = query, categoryId = selectedCategory) })
             is UiState.Success -> {
                 val list = resState.value
+                if (viewModel.page > 0 || viewModel.hasNext) Row {
+                    for (step in listOf(-1, 1)) {
+                        androidx.compose.material3.TextButton(
+                            enabled = if (step < 0) viewModel.page > 0 else viewModel.hasNext,
+                            onClick = { viewModel.searchResources(q = query, categoryId = selectedCategory, requestedPage = viewModel.page + step) }
+                        ) { Text(if (step < 0) "−" else "+") }
+                        if (step < 0) Text((viewModel.page + 1).toString())
+                    }
+                }
                 if (list.isEmpty()) {
                     SOSEmptyState(
                         title = stringResource(R.string.no_results_title),

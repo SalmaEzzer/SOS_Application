@@ -168,12 +168,14 @@ public class AdminResourceService {
             resource.setTimeZone(request.timeZone());
         }
         resource.setCreatedByUserId(adminUserId);
+        // The generated UUID is part of the composite translation key.
+        entityManager.persist(resource);
         resource.setUpdatedByUserId(adminUserId);
 
         if (request.translations() != null) {
             for (ResourceTranslationDto trDto : request.translations()) {
                 ResourceTranslation tr = new ResourceTranslation(
-                        null, trDto.locale().languageTag(), trDto.name(), trDto.description(), trDto.addressText(), trDto.accessibilityNotes()
+                        resource.getId(), trDto.locale().languageTag(), trDto.name(), trDto.description(), trDto.addressText(), trDto.accessibilityNotes()
                 );
                 resource.getTranslations().add(tr);
             }
